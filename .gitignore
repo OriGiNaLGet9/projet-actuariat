@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local data and generated results
+Bases_de_données/
+data/
+results/
+
+# Local environment and editor files
+.env
+.DS_Store
+.vscode/
