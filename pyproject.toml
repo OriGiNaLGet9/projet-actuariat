@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "exiom-fwi"
+name = "fwi-calculator"
 version = "0.1.0"
 description = "Calculate and plot the Canadian Fire Weather Index"
 readme = "README.md"
