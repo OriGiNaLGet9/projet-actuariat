@@ -2,9 +2,47 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 from datetime import datetime
 from pathlib import Path
+
+
+def parse_plot_date(value: str) -> datetime:
+    try:
+        parsed = datetime.strptime(value, "%Y-%m-%d")
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(
+            f"Invalid date {value!r}; expected YYYY-MM-DD"
+        ) from error
+    if parsed.strftime("%Y-%m-%d") != value:
+        raise argparse.ArgumentTypeError(
+            f"Invalid date {value!r}; expected YYYY-MM-DD"
+        )
+    return parsed
+
+
+def validate_plot_date(dates: list[datetime], marker_date: datetime | None) -> None:
+    if marker_date is None:
+        return
+    if not dates[0].date() <= marker_date.date() <= dates[-1].date():
+        raise ValueError(
+            f"Marker date {marker_date:%Y-%m-%d} is outside the plotted date range "
+            f"({dates[0]:%Y-%m-%d} to {dates[-1]:%Y-%m-%d})"
+        )
+
+
+def add_plot_date_marker(ax, marker_date: datetime | None) -> None:
+    if marker_date is None:
+        return
+    ax.axvline(
+        marker_date,
+        color="red",
+        linestyle="--",
+        linewidth=1.5,
+        label=f"Date repère : {marker_date:%Y-%m-%d}",
+    )
+    ax.legend()
 
 
 def latest_fwi_results(output_dir: Path) -> Path:

@@ -13,7 +13,13 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 
 from .csv_utilisation import open_weather_csv
-from .plot_utils import latest_fwi_results, read_fwi_run_context
+from .plot_utils import (
+    add_plot_date_marker,
+    latest_fwi_results,
+    parse_plot_date,
+    read_fwi_run_context,
+    validate_plot_date,
+)
 
 
 def parse_date(row: dict[str, str], year: int, line_number: int) -> datetime:
@@ -127,6 +133,12 @@ def main() -> None:
     )
     parser.add_argument("--field", help="CSV column to plot, e.g. T or HU (prompted if omitted)")
     parser.add_argument(
+        "--mark-date",
+        type=parse_plot_date,
+        metavar="YYYY-MM-DD",
+        help="Draw a red vertical line on this date",
+    )
+    parser.add_argument(
         "--year",
         type=int,
         default=2000,
@@ -191,10 +203,12 @@ def main() -> None:
             args.lambx,
             args.lamby,
         )
+        validate_plot_date(dates, args.mark_date)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     fig, ax = plt.subplots(figsize=(12, 5))
     ax.plot(dates, values, color="#1565c0", linewidth=1.5)
+    add_plot_date_marker(ax, args.mark_date)
     ax.set_title(f"Évolution de {args.field} — données brutes")
     ax.set_xlabel("Date")
     ax.set_ylabel(f"{args.field} (unité du fichier source)")
