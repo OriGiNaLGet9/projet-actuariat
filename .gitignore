@@ -8,8 +8,13 @@ venv/
 Bases_de_données/
 data/
 results/
+outputs/
+build/
+dist/
 
 # Local environment and editor files
 .env
 .DS_Store
 .vscode/
+*.egg-info/
+.Rhistory

@@ -18,7 +18,7 @@ Returns:
 """
 
 from math import exp, log
-from Monthly_factors import DMC_DAY_LENGTH
+from .Monthly_factors import DMC_DAY_LENGTH
 
 def duff_moisture_code(
     previous_dmc: float,
