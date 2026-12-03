@@ -14,10 +14,10 @@ dependencies = [
 ]
 
 [project.scripts]
-fwi-calculate-csv = "fwi.main:main"
-fwi-run-sim = "fwi.download_sim_data:main"
-fwi-plot-weather = "fwi.plot_weather:main"
-fwi-plot-index = "fwi.plot_fwi_index:main"
+fwi-calculate-csv = "fwi.cli.calculate_csv:main"
+fwi-run-sim = "fwi.cli.run_sim:main"
+fwi-plot-weather = "fwi.cli.plot_weather:main"
+fwi-plot-index = "fwi.cli.plot_index:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

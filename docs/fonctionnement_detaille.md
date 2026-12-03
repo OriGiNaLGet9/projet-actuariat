@@ -23,17 +23,53 @@ Le calcul Python est séquentiel : les trois codes d'humidité du jour
 deviennent les valeurs de départ du lendemain. Le script R, lui, ne calcule
 pas de FWI et n'est pas appelé par les commandes Python.
 
+### Esprit de conception : séparer acquisition, parsing et calcul
+
+Le parcours Python ne passe pas directement un fichier CSV aux équations
+FWI. Il sépare quatre responsabilités :
+
+1. **Acquérir** la source : l'utilisateur fournit un fichier à
+   `fwi-calculate-csv`, ou `fwi-run-sim` trouve et télécharge une archive
+   annuelle.
+2. **Parser** le format source : les lecteurs reconnaissent les colonnes,
+   les dates et les valeurs, puis convertissent les données vers une forme
+   interne cohérente.
+3. **Calculer** les indices à partir d'objets journaliers indépendants du
+   format d'origine.
+4. **Restituer** les résultats dans un CSV ou un graphique.
+
+Un **parser** est donc le composant qui lit une représentation externe (ici
+principalement CSV) et la transforme en données structurées que le programme
+peut utiliser. Le code s'appuie sur le parseur CSV de la bibliothèque standard
+Python (`csv.DictReader`) plutôt que de découper les lignes manuellement.
+`read_weather_csv` joue le rôle de répartiteur : il inspecte l'en-tête et
+choisit le traitement du format QUOT ou du format standard. Ces traitements
+convertissent ensuite les enregistrements en `WeatherDay`, le format commun
+attendu par le calculateur.
+
+Cette séparation permet de garder les formules indépendantes des noms de
+colonnes d'un fournisseur : les transformations propres au QUOT (date,
+conversion du vent, sélection de maille ou moyenne spatiale) sont faites
+avant le calcul. Les parsers des tracés ont une autre responsabilité : ils
+lisent soit une variable de l'archive météo, soit un CSV de résultats afin de
+produire des séries datées à tracer.
+
+Le mot *parser* est aussi utilisé pour `argparse`, mais dans un autre sens :
+`argparse` lit les options de commande (`--year`, `--latitude`, `--input`,
+etc.), pas le contenu des fichiers météo.
+
 ```text
 CSV météo / archive SIM
         │
         ├── parcours manuel : fwi-calculate-csv
         │
         └── parcours SIM : fwi-run-sim
-                 ├── téléchargement/cache QUOT_SIM2
+                 ├── API JSON → URL de l'archive annuelle
+                 ├── téléchargement/cache QUOT_SIM2 (.csv.gz)
                  └── choix d'une maille SAFRAN
         │
         ▼
-read_weather_csv → WeatherDay → FWICalculator
+parser CSV → WeatherDay → FWICalculator
                                    ├── FFMC, DMC, DC
                                    └── ISI, BUI, FWI, DSR
         ▼
@@ -47,23 +83,23 @@ CSV QUOT ──→ R/climate_decomposition.R ──→ CSV, résumé texte et PN
 
 | Emplacement | Rôle |
 |---|---|
-| `src/fwi/` | Package Python : lecture des données, calculs, sélection de mailles et commandes de tracé. |
-| `src/fwi/main.py` | Point d'entrée de `fwi-calculate-csv`, le calcul à partir d'un chemin CSV explicite. |
-| `src/fwi/download_sim_data.py` | Point d'entrée de `fwi-run-sim` : découverte des archives, téléchargement/cache et calcul d'une année. |
-| `src/fwi/csv_utilisation.py` | Ouverture et interprétation des CSV météo, conversion des lignes en objets journaliers et écriture des résultats. |
-| `src/fwi/class_weather_day.py` | Structure immuable des observations météo d'une journée. |
-| `src/fwi/class_fwi_result.py` | Structure immuable et aplatie d'un résultat journalier, observations comprises. |
-| `src/fwi/FWI_calculator_class.py` | Enchaînement journalier des calculs et conservation des codes d'humidité. |
-| `src/fwi/FFMC_calculation.py` | Calcul du code d'humidité des combustibles fins FFMC. |
-| `src/fwi/DMC_calculations.py` | Calcul du code d'humidité de la litière/couche organique superficielle DMC. |
-| `src/fwi/DC_calculation.py` | Calcul du code de sécheresse de la couche organique profonde DC. |
-| `src/fwi/Monthly_factors.py` | Facteurs de longueur du jour mensuels utilisés par DMC et DC. |
-| `src/fwi/fire_behavior_index.py` | Calcul des indices de comportement ISI, BUI et FWI à partir de FFMC, DMC, DC et vent. |
-| `src/fwi/daily_severity.py` | Conversion du FWI en indice quotidien de sévérité DSR. |
-| `src/fwi/station_fwi.py` | Projection GPS → Lambert II étendu, recherche de la maille SAFRAN la plus proche et calcul associé. |
-| `src/fwi/plot_utils.py` | Fonctions communes aux tracés : date repère, découverte du dernier calcul automatique et lecture de son contexte. |
-| `src/fwi/plot_weather.py` | Lecture et tracé d'une variable météo brute. |
-| `src/fwi/plot_fwi_index.py` | Lecture et tracé d'un indice dans un CSV de résultats FWI. |
+| `src/fwi/` | Package Python regroupant les commandes, l'ingestion, les modèles, les calculs et les tracés. |
+| `src/fwi/cli/` | Points d'entrée terminal; sépare l'interprétation des options de la logique de calcul et de tracé. |
+| `src/fwi/cli/calculate_csv.py` | `main()` de `fwi-calculate-csv`; valide les options et route vers le calcul manuel ou GPS. |
+| `src/fwi/cli/run_sim.py` | `main()` de `fwi-run-sim`, avec les invites interactives et l'orchestration du parcours SIM. |
+| `src/fwi/cli/plot_weather.py`, `src/fwi/cli/plot_index.py` | Parseurs d'options et orchestration des deux commandes de tracé. |
+| `src/fwi/ingestion/` | Récupération et parsing des archives/données météo, ainsi que sélection de maille. |
+| `src/fwi/ingestion/weather_csv.py` | Ouverture des CSV/gzip, parsing des formats météo et écriture du CSV de résultats. |
+| `src/fwi/ingestion/sim_archive.py` | Découverte, téléchargement, cache et validation des archives SIM. |
+| `src/fwi/ingestion/safran.py` | Projection GPS et recherche de la maille SAFRAN la plus proche. |
+| `src/fwi/models/weather_day.py`, `src/fwi/models/fwi_result.py` | Structures immuables des observations journalières et des résultats calculés. |
+| `src/fwi/calculations/workflow.py` | Relie parsing météo, calcul de série et écriture; orchestre aussi le calcul demandé par GPS. |
+| `src/fwi/calculations/calculator.py` | Enchaîne les calculs jour après jour et conserve FFMC, DMC et DC. |
+| `src/fwi/calculations/ffmc.py`, `dmc.py`, `dc.py` | Calcul des trois codes d'humidité. |
+| `src/fwi/calculations/monthly_factors.py` | Facteurs saisonniers de longueur du jour pour DMC et DC. |
+| `src/fwi/calculations/fire_behavior.py`, `daily_severity.py` | Calcul de ISI/BUI/FWI puis de DSR. |
+| `src/fwi/plotting/utils.py` | Date repère, découverte du dernier calcul automatique et lecture de son contexte. |
+| `src/fwi/plotting/weather.py`, `index.py` | Lecture des séries et fonctions d'enregistrement des graphiques météo et FWI. |
 | `src/fwi/__init__.py` | Marque `fwi` comme package Python et en fournit la courte description. |
 | `R/climate_decomposition.R` | Analyse distincte de température par décomposition STL puis ajustement ARIMA. |
 | `tests/test_sim_gzip.py` | Tests ciblés sur les archives gzip, la maille, le téléchargement, les dates de tracé et le contexte d'un calcul automatique. |
@@ -80,7 +116,47 @@ artefacts Python générés, pas des modules supplémentaires à maintenir.
 
 ## 3. Données météo en entrée
 
-### 3.1 Formats acceptés par le calculateur
+### 3.1 Acquisition et parsing des données
+
+Les deux commandes de calcul ne récupèrent pas leurs données de la même
+façon :
+
+* **`fwi-calculate-csv`** ne télécharge rien. L'utilisateur fournit le chemin
+  vers un fichier local avec `--input`. Le lecteur ouvre ce fichier et
+  détermine son format à partir de l'en-tête.
+* **`fwi-run-sim`** récupère d'abord les métadonnées du jeu de données sur
+  data.gouv.fr. La réponse de cette API est du JSON : `json.load` la parse
+  pour en extraire l'URL de l'archive correspondant à l'année choisie.
+  `download_archive` télécharge ensuite les octets de l'archive gzip dans le
+  cache local `data/raw/meteo_france/`. Avant de garder le fichier sous son
+  nom définitif, `validate_archive` l'ouvre et parse son en-tête pour vérifier
+  qu'il s'agit bien d'une archive gzip lisible avec les colonnes attendues.
+  Aux exécutions suivantes, le cache est réutilisé après cette même validation;
+  `--refresh` force la récupération d'une nouvelle copie.
+
+Après acquisition, le parsing du QUOT passe par `open_weather_csv` puis par
+`csv.DictReader`. Le premier choisit le lecteur texte ou gzip selon le suffixe
+`.gz`; le second associe chaque valeur à son nom de colonne. Le séparateur
+(`;` ou `,`) est détecté depuis l'en-tête. `read_weather_csv` regarde les noms
+de colonnes et dirige les lignes vers le parseur QUOT ou vers celui du CSV
+standard. Les parsers valident et normalisent ces lignes; ils ne calculent pas
+les indices FWI.
+
+Quand une position GPS est utilisée, `find_nearest_safran_cell` parse d'abord
+l'archive pour extraire les coordonnées de toutes les mailles disponibles et
+choisir la plus proche. La lecture météo est ensuite effectuée pour ne garder
+que cette maille et construire les `WeatherDay`. Avec `--lambx` et `--lamby`,
+la recherche GPS est sautée et le lecteur sélectionne directement les lignes
+de la maille demandée. Sans sélection de maille, le parseur QUOT regroupe les
+observations par date et en calcule la moyenne spatiale.
+
+Le parseur du calcul n'est pas réutilisé tel quel pour les tracés : le tracé
+météo lit seulement la colonne demandée et ses dates, tandis que le tracé
+d'indice lit le CSV de résultats. L'analyse R utilise encore son propre
+lecteur (`read.csv`). Chaque lecteur adapte donc son entrée au besoin de
+l'étape concernée.
+
+### 3.2 Formats acceptés par le calculateur
 
 `open_weather_csv(path)` ouvre un fichier texte CSV normal ou, si son suffixe
 est `.gz`, un CSV compressé gzip. L'encodage `utf-8-sig` permet aussi de
@@ -123,7 +199,7 @@ l'humidité relative (0–100 %) et l'absence de vent ou de pluie négatifs. Le
 jour est contrôlé comme un numéro de 1 à 31, sans validation calendaire
 complète dans le format standard.
 
-### 3.2 Objets échangés entre les étapes
+### 3.3 Objets échangés entre les étapes
 
 `WeatherDay` est une dataclass immuable contenant :
 
@@ -141,7 +217,9 @@ météo et les valeurs `ffmc`, `dmc`, `dc`, `isi`, `bui`, `fwi`, `dsr`, ainsi qu
 la date et les coordonnées éventuellement connues. Le CSV est écrit à partir
 des champs de cette dataclass.
 
-### 3.3 Lecture et écriture communes
+### 3.4 Lecture, écriture et orchestration
+
+Dans `src/fwi/ingestion/weather_csv.py` :
 
 * `open_weather_csv(path)` : `path` est un chemin chaîne ou `Path`. Renvoie un
   flux texte à fermer par le code appelant; sélectionne gzip d'après le suffixe.
@@ -156,12 +234,13 @@ des champs de cette dataclass.
 * `write_results_csv(results, path)` : transforme chaque `FWIResult` en
   dictionnaire de champs et écrit l'en-tête suivi des lignes. Une liste vide
   est refusée : un fichier vide ne serait pas un calcul réussi.
-* `calculate_from_csv(input_path, output_path, initial_ffmc=85.0,
-  initial_dmc=6.0, initial_dc=15.0, lambx=None, lamby=None)` : coordonne la
-  lecture, l'initialisation du calculateur, le calcul de toute la série et
-  l'écriture. Les états initiaux sont les hypothèses pour la veille du premier
-  jour fourni. La fonction renvoie aussi la liste de résultats, utile aux
-  appels Python.
+
+Dans `src/fwi/calculations/workflow.py`, `calculate_from_csv(input_path,
+output_path, initial_ffmc=85.0, initial_dmc=6.0, initial_dc=15.0, lambx=None,
+lamby=None)` coordonne la lecture, l'initialisation du calculateur, le calcul
+de toute la série et l'écriture. Les états initiaux sont les hypothèses pour
+la veille du premier jour fourni. La fonction renvoie aussi la liste de
+résultats, utile aux appels Python.
 
 ## 4. Calcul quotidien du système FWI
 
@@ -338,12 +417,15 @@ cherche parmi les mailles effectivement présentes dans le fichier fourni.
 
 `calculate_fwi_for_gps_station(latitude, longitude, input_path, output_path,
 max_distance_km=8.0, initial_ffmc=85.0, initial_dmc=6.0, initial_dc=15.0)`
-enchaîne la recherche de maille et `calculate_from_csv` filtré sur ses deux
-coordonnées. Elle renvoie le couple `(SafranGridCell, résultats)`.
+dans `src/fwi/calculations/workflow.py` enchaîne la recherche de maille et
+`calculate_from_csv` filtré sur ses deux coordonnées. Elle renvoie le couple
+`(SafranGridCell, résultats)`. La recherche géographique seule reste dans
+`src/fwi/ingestion/safran.py`; cela évite de mélanger la sélection des données
+et l'orchestration du calcul.
 
 ### 5.4 Commande `fwi-run-sim`
 
-La fonction `main()` de `download_sim_data.py` définit le parcours interactif
+La fonction `main()` de `src/fwi/cli/run_sim.py` définit le parcours interactif
 et non interactif. Les options sont :
 
 | Option | Rôle |
@@ -370,7 +452,7 @@ plus proche du GPS, soit la maille explicite, puis écrit le CSV dans
 
 ## 6. Commande de calcul CSV manuel
 
-`main()` dans `src/fwi/main.py` expose `fwi-calculate-csv`. Elle requiert
+`main()` dans `src/fwi/cli/calculate_csv.py` expose `fwi-calculate-csv`. Elle requiert
 `--input`; `--output` est facultatif. On peut sélectionner exactement une
 maille QUOT via `--lambx` et `--lamby`, ou demander la sélection GPS via
 `--latitude` et `--longitude`. Les deux coordonnées de chaque paire doivent
@@ -386,6 +468,56 @@ parent de sortie est créé avant l'écriture.
 Cette commande accepte un CSV standard ou un QUOT, et son `--input` n'est pas
 restreint à une archive SIM téléchargée par le projet. La sélection GPS
 nécessite les colonnes de grille QUOT et la dépendance `pyproj`.
+
+### Comment `main()` interprète la commande et choisit le traitement
+
+Dans `src/fwi/cli/calculate_csv.py`, `main()` commence par construire un
+`argparse.ArgumentParser`. Ce parser-là traite la ligne de commande : il
+convertit les valeurs fournies après `--input`, `--output` ou les coordonnées
+en objets `Path` ou nombres (`float`), affiche l'aide avec `--help` et signale
+les options invalides. Il ne lit pas le contenu du CSV météo.
+
+Les options ont les rôles suivants :
+
+* `--input` est un `Path` obligatoire vers le CSV ou le CSV gzip;
+* `--output` est un `Path` facultatif; s'il est omis, `main()` choisit un nom
+  selon le mode de sélection;
+* `--lambx` et `--lamby` sont des nombres représentant les coordonnées d'une
+  maille SAFRAN, et non des coordonnées GPS;
+* `--latitude` et `--longitude` sont des nombres GPS en degrés décimaux.
+
+Après `parse_args()`, `main()` effectue des contrôles de cohérence entre les
+options : les coordonnées de grille doivent être fournies par paire, les
+coordonnées GPS aussi, et les deux modes ne peuvent pas être utilisés en même
+temps. `parser.error(...)` arrête alors la commande en affichant l'erreur et
+l'usage attendu; aucune tentative de lecture ou de calcul ne commence.
+
+Si l'utilisateur n'a pas donné `--output`, le nom dépend des options :
+`fwi_results_gps_<latitude>_<longitude>.csv` pour GPS,
+`fwi_results_<lambx>_<lamby>.csv` pour une maille explicite, ou
+`fwi_results.csv` sans sélection. Ces chemins par défaut sont ancrés dans le
+dossier `outputs/` du projet, calculé depuis l'emplacement du module. Un
+chemin explicite relatif passé à `--output`, lui, est interprété relativement
+au dossier courant du terminal. Dans les deux cas, le dossier parent est créé
+avant l'écriture.
+
+Enfin, `main()` route le travail sans analyser elle-même les lignes météo :
+
+* avec GPS, elle appelle `calculate_fwi_for_gps_station`, qui trouve la maille
+  SAFRAN la plus proche puis lance le calcul pour cette maille;
+* sans GPS, elle appelle `calculate_from_csv` en lui transmettant les
+  coordonnées de grille éventuelles.
+
+Après le retour de ces fonctions, elle affiche la maille retenue en mode GPS,
+puis le nombre de journées calculées et le chemin du CSV produit.
+
+Le lien entre le nom de commande tapé dans le terminal et cette fonction est
+déclaré dans `pyproject.toml` :
+`fwi-calculate-csv = "fwi.cli.calculate_csv:main"`. Lors de l'installation du
+paquet, le système d'installation crée l'exécutable qui importe
+`fwi.cli.calculate_csv` et appelle `main()`. Le bloc de fin de
+`calculate_csv.py` permet aussi de lancer directement le module Python; dans
+les deux cas, c'est le même corps de fonction qui est exécuté.
 
 ## 7. Tracés Python
 
@@ -409,7 +541,8 @@ nécessite les colonnes de grille QUOT et la dépendance `pyproj`.
 
 ### 7.2 Tracé météo brut
 
-`read_series(path, field, year, lambx, lamby)` dans `plot_weather.py` lit une
+`read_series(path, field, year, lambx, lamby)` dans
+`src/fwi/plotting/weather.py` lit une
 colonne de l'archive météo, regroupe les valeurs par date et renvoie deux
 listes ordonnées : dates et moyennes. Quand les coordonnées sont fournies,
 seule la maille choisie est retenue. Sans filtre, les lignes de plusieurs
@@ -418,10 +551,11 @@ en format `YYYYMMDD` ou `YYYY-MM-DD`; à défaut, le code combine `month` et
 `day` avec l'année passée au paramètre. Les cellules vides sont ignorées et
 la colonne doit contenir des valeurs numériques.
 
-`available_fields(path)` lit l'en-tête pour aider le mode interactif; elle
+`available_fields(path)` dans `src/fwi/plotting/weather.py` lit l'en-tête pour
+aider le mode interactif; elle
 retire `DATE`, `LAMBX` et `LAMBY` de la liste des colonnes à tracer.
 
-`main()` expose `fwi-plot-weather` :
+`main()` dans `src/fwi/cli/plot_weather.py` expose `fwi-plot-weather` :
 
 * `--input` remplace l'archive déduite automatiquement;
 * `--fwi-results` désigne le calcul automatique dont l'année et la maille
@@ -445,12 +579,13 @@ recalcul FWI ni interpolation. Le PNG par défaut est enregistré dans
 `FWI_INDICES` définit les colonnes autorisées : `ffmc`, `dmc`, `dc`, `isi`,
 `bui`, `fwi` et `dsr`.
 
-`read_series(path, index, year)` dans `plot_fwi_index.py` vérifie la présence
+`read_series(path, index, year)` dans `src/fwi/plotting/index.py` vérifie la présence
 de la colonne demandée, lit les dates de la colonne ISO `date` ou reconstitue
 la date avec `year`, `month` et `day`, convertit les valeurs en nombres et
 trie les points chronologiquement.
 
-`main()` expose `fwi-plot-index`. `--input` permet d'indiquer un CSV de
+`main()` dans `src/fwi/cli/plot_index.py` expose `fwi-plot-index`. `--input`
+permet d'indiquer un CSV de
 résultats; sans lui, le fichier automatique le plus récemment modifié est
 utilisé. `--index` choisit l'indice, `--year` fournit l'année de repli quand
 il n'y a pas de colonne `date`, `--mark-date` ajoute la ligne repère et
@@ -509,10 +644,10 @@ maille pour le calcul.
 `pyproject.toml` déclare Python 3.10 ou plus récent, les dépendances
 d'exécution `pyproj` et `matplotlib`, et les commandes :
 
-* `fwi-calculate-csv` → `fwi.main:main`;
-* `fwi-run-sim` → `fwi.download_sim_data:main`;
-* `fwi-plot-weather` → `fwi.plot_weather:main`;
-* `fwi-plot-index` → `fwi.plot_fwi_index:main`.
+* `fwi-calculate-csv` → `fwi.cli.calculate_csv:main`;
+* `fwi-run-sim` → `fwi.cli.run_sim:main`;
+* `fwi-plot-weather` → `fwi.cli.plot_weather:main`;
+* `fwi-plot-index` → `fwi.cli.plot_index:main`.
 
 Les autres modules Python utilisés pour CSV, gzip, arguments, dates, calculs
 numériques usuels et requêtes HTTP proviennent de la bibliothèque standard.

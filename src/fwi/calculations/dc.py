@@ -17,7 +17,7 @@ Returns:
 """
 
 from math import exp, log
-from .Monthly_factors import DC_DAY_LENGTH
+from .monthly_factors import DC_DAY_LENGTH
 
 def drought_code(
     previous_dc: float,

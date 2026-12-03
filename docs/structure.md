@@ -1,52 +1,94 @@
 # Se repérer dans le code
 
-Pour une explication complète des fonctions, de leurs paramètres et des flux
-de données, consulte [fonctionnement_detaille.md](fonctionnement_detaille.md).
+Pour l'explication complète des fonctions, de leurs paramètres et des flux de
+données, consulte [fonctionnement_detaille.md](fonctionnement_detaille.md).
 
-## Organisation
-
-- `src/fwi/main.py` expose la commande de calcul FWI.
-- `src/fwi/csv_utilisation.py` lit les CSV météo et écrit les résultats.
-- `src/fwi/class_weather_day.py` et `src/fwi/class_fwi_result.py` définissent
-  les données échangées par le calculateur.
-- `src/fwi/FWI_calculator_class.py` orchestre les calculs jour après jour.
-- `src/fwi/FFMC_calculation.py`, `src/fwi/DMC_calculations.py` et
-  `src/fwi/DC_calculation.py` calculent les codes d'humidité.
-- `src/fwi/fire_behavior_index.py` calcule ISI, BUI et FWI;
-  `src/fwi/daily_severity.py` calcule DSR.
-- `src/fwi/station_fwi.py` relie des coordonnées GPS à une maille SAFRAN.
-- `src/fwi/download_sim_data.py` télécharge l'archive annuelle et lance le
-  calcul pour une maille.
-- `src/fwi/plot_utils.py` retrouve le résultat automatique le plus récent.
-- `src/fwi/plot_weather.py` trace une colonne météo de l'archive correspondant
-  au dernier calcul.
-- `src/fwi/plot_fwi_index.py` trace un indice du dernier résultat FWI.
-- `R/climate_decomposition.R` réalise l'analyse STL/ARIMA facultative.
-
-## Flux de calcul
+## Organisation de `src/fwi/`
 
 ```text
-CSV météo
-  └── csv_utilisation.read_weather_csv
-        └── WeatherDay
-              └── FWICalculator
-                    └── FWIResult
-                          └── CSV de résultats
-                                └── plot_fwi_index
+src/fwi/
+├── cli/                 # commandes et interprétation des options terminal
+├── ingestion/           # récupération, parsing et sélection des données
+├── models/              # objets WeatherDay et FWIResult
+├── calculations/        # calcul journalier FWI et orchestration d'une série
+└── plotting/            # lecture de séries pour tracés et fonctions de graphique
 ```
 
-`plot_weather` lit l'archive brute associée au dernier calcul, sans recalculer
-ni moyenner les données météo. Il trace uniquement la maille SAFRAN qui a
-servi au calcul FWI.
+### `cli/` — commandes terminal
 
-## Données et résultats locaux
+- `calculate_csv.py` : commande `fwi-calculate-csv`.
+- `run_sim.py` : commande `fwi-run-sim`; sélection de l'année et de la
+  position, puis orchestration du téléchargement et du calcul.
+- `plot_weather.py` et `plot_index.py` : options des deux commandes de tracé.
 
-`fwi-run-sim` stocke les archives annuelles complètes dans
-`data/raw/meteo_france/` et les résultats calculés dans `outputs/`. Ces
-dossiers sont ignorés par Git. Une archive existante est réutilisée; passe
-`--refresh` pour télécharger la version mise à jour.
+Les quatre noms de commande sont reliés à leur fonction `main()` dans
+`pyproject.toml`.
 
-Les scripts de tracé choisissent automatiquement le résultat FWI le plus
-récent et retrouvent l'archive associée. Les arguments `--input` et
-`--output` permettent toutefois d'utiliser des fichiers différents. Le
-script R facultatif reste indépendant et demande toujours son fichier météo.
+### `ingestion/` — acquisition et parsing
+
+- `weather_csv.py` : ouverture des CSV normaux ou gzip, parsing des formats
+  standard et QUOT, et écriture des résultats CSV.
+- `sim_archive.py` : découverte des ressources data.gouv.fr, téléchargement
+  et validation des archives annuelles SIM.
+- `safran.py` : projection GPS et recherche de la maille SAFRAN la plus proche.
+
+### `models/` — données internes
+
+- `weather_day.py` : observations météo d'une journée (`WeatherDay`).
+- `fwi_result.py` : données météo et indices calculés (`FWIResult`).
+
+### `calculations/` — calcul du système FWI
+
+- `workflow.py` : relie la lecture météo, le calcul sur la série et l'écriture
+  du résultat; orchestre aussi le calcul pour une position GPS.
+- `calculator.py` : orchestre les calculs jour après jour et conserve FFMC,
+  DMC et DC entre les jours.
+- `ffmc.py`, `dmc.py`, `dc.py` : codes d'humidité.
+- `monthly_factors.py` : facteurs saisonniers pour DMC et DC.
+- `fire_behavior.py` : ISI, BUI et FWI.
+- `daily_severity.py` : DSR.
+
+### `plotting/` — séries et graphiques
+
+- `utils.py` : dernier résultat automatique, contexte de maille/année et date
+  repère.
+- `weather.py` : lecture d'une variable météo et enregistrement de son graphique.
+- `index.py` : lecture d'un indice calculé et enregistrement de son graphique.
+
+`R/climate_decomposition.R` réalise une analyse STL/ARIMA indépendante du
+parcours FWI Python.
+
+## Flux du calcul FWI
+
+```text
+fwi-run-sim ──→ ingestion/sim_archive.py ──→ archive SIM gzip
+      │
+      └── GPS ──→ ingestion/safran.py ──→ maille SAFRAN
+                            │
+fwi-calculate-csv ─────────┴─→ ingestion/weather_csv.py
+                                      │
+                                      ▼
+                                  WeatherDay
+                                      │
+                         calculations/workflow.py
+                                      │
+                         calculations/calculator.py
+                         ├── FFMC, DMC, DC
+                         └── ISI, BUI, FWI, DSR
+                                      │
+                                  FWIResult
+                                      ▼
+                            CSV dans outputs/
+```
+
+Les graphiques consomment ensuite soit l'archive météo brute, soit le CSV de
+résultats. Les commandes de tracé utilisent par défaut le résultat automatique
+le plus récent; leurs options `--input` et `--output` permettent de choisir
+d'autres fichiers.
+
+## Données locales
+
+`fwi-run-sim` stocke les archives annuelles dans
+`data/raw/meteo_france/`; les calculs et graphiques sont écrits dans
+`outputs/`. Ces données locales sont ignorées par Git. Une archive SIM déjà
+présente est réutilisée; `--refresh` force son téléchargement.

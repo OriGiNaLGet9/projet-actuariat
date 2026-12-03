@@ -19,12 +19,14 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from .csv_utilisation import calculate_from_csv
-from .station_fwi import calculate_fwi_for_gps_station
+from ..calculations.workflow import (
+    calculate_from_csv,
+    calculate_fwi_for_gps_station,
+)
 
 
 def main() -> None:
-    project_dir = Path(__file__).resolve().parents[2]
+    project_dir = Path(__file__).resolve().parents[3]
     output_dir = project_dir / "outputs"
     parser = argparse.ArgumentParser(
         description=(

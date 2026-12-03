@@ -1,4 +1,4 @@
-"""Find the nearest SAFRAN grid cell to a GPS location and calculate its FWI."""
+"""Find the nearest SAFRAN grid cell to a GPS location."""
 
 from __future__ import annotations
 
@@ -7,8 +7,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from .class_fwi_result import FWIResult
-from .csv_utilisation import calculate_from_csv, open_weather_csv
+from .weather_csv import open_weather_csv
 
 try:
     from pyproj import Transformer
@@ -109,32 +108,3 @@ def find_nearest_safran_cell(
         )
 
     return SafranGridCell(lambx, lamby, distance_km)
-
-
-def calculate_fwi_for_gps_station(
-    latitude: float,
-    longitude: float,
-    input_path: str | Path,
-    output_path: str | Path,
-    max_distance_km: float | None = 8.0,
-    initial_ffmc: float = 85.0,
-    initial_dmc: float = 6.0,
-    initial_dc: float = 15.0,
-) -> tuple[SafranGridCell, list[FWIResult]]:
-    """Find a GPS location's SAFRAN cell and calculate its daily FWI series."""
-    cell = find_nearest_safran_cell(
-        latitude,
-        longitude,
-        input_path,
-        max_distance_km=max_distance_km,
-    )
-    results = calculate_from_csv(
-        str(input_path),
-        str(output_path),
-        initial_ffmc=initial_ffmc,
-        initial_dmc=initial_dmc,
-        initial_dc=initial_dc,
-        lambx=cell.lambx,
-        lamby=cell.lamby,
-    )
-    return cell, results

@@ -9,21 +9,24 @@ from unittest.mock import patch
 
 from pyproj import Transformer
 
-from fwi.csv_utilisation import calculate_from_csv, read_weather_csv
-from fwi.download_sim_data import (
+from fwi.calculations.workflow import (
+    calculate_from_csv,
+    calculate_fwi_for_gps_station,
+)
+from fwi.ingestion.weather_csv import read_weather_csv
+from fwi.cli.run_sim import prompt_coordinates, prompt_year
+from fwi.ingestion.sim_archive import (
     download_archive,
-    prompt_coordinates,
-    prompt_year,
     validate_archive,
 )
-from fwi.plot_utils import latest_fwi_results, read_fwi_run_context
-from fwi.plot_utils import (
+from fwi.plotting.utils import latest_fwi_results, read_fwi_run_context
+from fwi.plotting.utils import (
     add_plot_date_marker,
     parse_plot_date,
     validate_plot_date,
 )
-from fwi.plot_weather import read_series as read_weather_plot_series
-from fwi.station_fwi import find_nearest_safran_cell
+from fwi.plotting.weather import read_series as read_weather_plot_series
+from fwi.ingestion.safran import find_nearest_safran_cell
 from matplotlib.figure import Figure
 
 
@@ -102,10 +105,26 @@ class CompressedSimTests(unittest.TestCase):
             rows = list(csv.DictReader(csvfile))
         self.assertEqual([row["date"] for row in rows], ["2025-01-01", "2025-01-02"])
 
+    def test_calculates_fwi_for_the_nearest_gps_grid_cell(self) -> None:
+        grid_to_gps = Transformer.from_crs("EPSG:27572", "EPSG:4326", always_xy=True)
+        longitude, latitude = grid_to_gps.transform(6280 * 100, 17850 * 100)
+        output_path = self.directory / "gps_fwi_results.csv"
+
+        cell, results = calculate_fwi_for_gps_station(
+            latitude,
+            longitude,
+            self.archive_path,
+            output_path,
+        )
+
+        self.assertEqual((cell.lambx, cell.lamby), (6280.0, 17850.0))
+        self.assertEqual(len(results), 2)
+        self.assertTrue(all(result.lambx == 6280.0 for result in results))
+
     def test_download_validates_and_saves_gzip_archive(self) -> None:
         output_path = self.directory / "downloaded.csv.gz"
         response = BytesIO(gzip.compress(SAMPLE_CSV))
-        with patch("fwi.download_sim_data.urlopen", return_value=response):
+        with patch("fwi.ingestion.sim_archive.urlopen", return_value=response):
             download_archive("https://example.test/annual.csv.gz", output_path)
 
         validate_archive(output_path)
@@ -114,7 +133,7 @@ class CompressedSimTests(unittest.TestCase):
 
     def test_prompts_for_year_and_gps_coordinates(self) -> None:
         with (
-            patch("fwi.download_sim_data.sys.stdin", InteractiveInput("")),
+            patch("fwi.cli.run_sim.sys.stdin", InteractiveInput("")),
             patch("builtins.input", side_effect=["2025", "gps", "43.1", "2.7"]),
         ):
             year = prompt_year([2024, 2025, 2026])

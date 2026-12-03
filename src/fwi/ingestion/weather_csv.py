@@ -1,6 +1,5 @@
-from .class_weather_day import WeatherDay
-from .class_fwi_result import FWIResult
-from .FWI_calculator_class import FWICalculator
+from ..models.weather_day import WeatherDay
+from ..models.fwi_result import FWIResult
 from dataclasses import asdict
 from datetime import datetime
 import gzip
@@ -197,19 +196,3 @@ def write_results_csv(results: Iterable[FWIResult], path: str) -> None:
         writer.writeheader()
         writer.writerows(rows)
 
-
-def calculate_from_csv(
-    input_path: str,
-    output_path: str,
-    initial_ffmc: float = 85.0,
-    initial_dmc: float = 6.0,
-    initial_dc: float = 15.0,
-    lambx: float | None = None,
-    lamby: float | None = None,
-) -> list[FWIResult]:
-    """Read weather data, optionally select one grid cell, calculate FWI, write CSV."""
-    weather = read_weather_csv(input_path, lambx=lambx, lamby=lamby)
-    calculator = FWICalculator(initial_ffmc, initial_dmc, initial_dc)
-    results = calculator.calculate_season(weather)
-    write_results_csv(results, output_path)
-    return results

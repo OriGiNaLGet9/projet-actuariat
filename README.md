@@ -9,7 +9,12 @@ Météo-France. Un script R facultatif réalise une décomposition STL/ARIMA.
 
 ```text
 .
-├── src/fwi/                 # package Python
+├── src/fwi/                 # package Python, organisé par responsabilité
+│   ├── cli/                 # commandes terminal
+│   ├── ingestion/           # récupération et parsing des données
+│   ├── models/              # structures des observations et résultats
+│   ├── calculations/        # calculs FWI et orchestration
+│   └── plotting/            # lecture de séries et graphiques
 ├── R/                       # analyse climatique en R
 ├── docs/                    # guide des modules et du flux de données
 ├── data/                    # emplacement conseillé pour les données locales
