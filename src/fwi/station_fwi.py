@@ -7,8 +7,8 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from class_fwi_result import FWIResult
-from csv_utilisation import calculate_from_csv
+from .class_fwi_result import FWIResult
+from .csv_utilisation import calculate_from_csv, open_weather_csv
 
 try:
     from pyproj import Transformer
@@ -58,7 +58,7 @@ def find_nearest_safran_cell(
         raise ValueError("GPS coordinates could not be transformed to the SAFRAN grid")
 
     path = Path(csv_path)
-    with path.open(newline="", encoding="utf-8-sig") as csvfile:
+    with open_weather_csv(path) as csvfile:
         header = csvfile.readline()
         if not header:
             raise ValueError(f"The input CSV is empty: {path}")

@@ -3,12 +3,12 @@ args <- commandArgs(trailingOnly = TRUE)
 input_file <- if (length(args) >= 1) {
   args[[1]]
 } else {
-  file.path("Bases_de_données", "QUOT_SIM2_latest-2.csv")
+  file.path("..", "Bases_de_données", "QUOT_SIM2_latest-2.csv")
 }
 output_dir <- if (length(args) >= 2) {
   args[[2]]
 } else {
-  file.path("Bases_de_données", "resultats_arima")
+  file.path("..", "Bases_de_données", "resultats_arima")
 }
 
 variable <- "T"

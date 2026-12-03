@@ -1,11 +1,21 @@
-from class_weather_day import WeatherDay
-from class_fwi_result import FWIResult
-from FWI_calculator_class import FWICalculator
+from .class_weather_day import WeatherDay
+from .class_fwi_result import FWIResult
+from .FWI_calculator_class import FWICalculator
 from dataclasses import asdict
 from datetime import datetime
-from typing import Iterable
+import gzip
+from pathlib import Path
+from typing import Iterable, TextIO
 import csv
 import math
+
+
+def open_weather_csv(path: str | Path) -> TextIO:
+    """Open plain-text or gzip-compressed weather CSV data."""
+    path = Path(path)
+    if path.suffix.lower() == ".gz":
+        return gzip.open(path, "rt", newline="", encoding="utf-8-sig")
+    return path.open(newline="", encoding="utf-8-sig")
 
 
 def read_weather_csv(
@@ -29,7 +39,7 @@ def read_weather_csv(
     if lambx is not None and (not math.isfinite(lambx) or not math.isfinite(lamby)):
         raise ValueError("lambx and lamby must be finite numbers")
 
-    with open(path, newline="", encoding="utf-8-sig") as csvfile:
+    with open_weather_csv(path) as csvfile:
         header = csvfile.readline()
         if not header:
             raise ValueError("The input CSV is empty")

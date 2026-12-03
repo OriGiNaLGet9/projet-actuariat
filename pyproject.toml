@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "exiom-fwi"
+version = "0.1.0"
+description = "Calculate and plot the Canadian Fire Weather Index"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pyproj>=3.6,<4",
+    "matplotlib>=3.8,<4",
+]
+
+[project.scripts]
+fwi-calculate-csv = "fwi.main:main"
+fwi-run-sim = "fwi.download_sim_data:main"
+fwi-plot-weather = "fwi.plot_weather:main"
+fwi-plot-index = "fwi.plot_fwi_index:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

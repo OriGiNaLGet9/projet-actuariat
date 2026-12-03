@@ -19,16 +19,16 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from csv_utilisation import calculate_from_csv
-from station_fwi import calculate_fwi_for_gps_station
+from .csv_utilisation import calculate_from_csv
+from .station_fwi import calculate_fwi_for_gps_station
 
 
 def main() -> None:
-    project_dir = Path(__file__).resolve().parent
-    data_dir = project_dir / "Bases_de_données"
+    project_dir = Path(__file__).resolve().parents[2]
+    output_dir = project_dir / "outputs"
     parser = argparse.ArgumentParser(
         description=(
-            "Calculate daily FWI indices from a QUOT CSV, optionally for "
+            "Calculate daily FWI indices from an explicit CSV, optionally for "
             "one LAMBX/LAMBY grid cell. These are grid coordinates, not "
             "latitude/longitude. GPS coordinates can also be supplied to "
             "select the nearest SAFRAN grid cell."
@@ -37,8 +37,8 @@ def main() -> None:
     parser.add_argument(
         "--input",
         type=Path,
-        default=data_dir / "QUOT_SIM2_2026.csv",
-        help="Input CSV (default: Bases_de_données/QUOT_SIM2_2026.csv)",
+        required=True,
+        help="Input CSV or gzip-compressed CSV",
     )
     parser.add_argument(
         "--output",
@@ -76,15 +76,16 @@ def main() -> None:
     if args.output:
         output_path = args.output
     elif args.latitude is not None:
-        output_path = data_dir / (
+        output_path = output_dir / (
             f"fwi_results_gps_{args.latitude:g}_{args.longitude:g}.csv"
         )
     elif args.lambx is None:
-        output_path = data_dir / "fwi_results.csv"
+        output_path = output_dir / "fwi_results.csv"
     else:
-        output_path = data_dir / (
+        output_path = output_dir / (
             f"fwi_results_{args.lambx:g}_{args.lamby:g}.csv"
         )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
     if args.latitude is not None:
         cell, results = calculate_fwi_for_gps_station(

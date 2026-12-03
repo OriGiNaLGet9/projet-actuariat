@@ -1,19 +1,33 @@
-# Projet actuariat — calcul de l'indice FWI
+# Projet FWI
 
-Scripts Python pour calculer le système canadien Fire Weather Index (FWI) à
-partir de données météorologiques journalières, ainsi que pour produire des
-graphiques d'analyse. Un script R complémentaire réalise une décomposition
-STL/ARIMA de séries météorologiques.
+Outils Python pour calculer le système canadien Fire Weather Index (FWI) à
+partir de données météo journalières, tracer une variable météo brute ou un
+indice calculé, et télécharger automatiquement les archives SIM annuelles de
+Météo-France. Un script R facultatif réalise une décomposition STL/ARIMA.
 
-## Contenu
+## Plan du projet
 
-- `main.py` : calcul FWI à partir d'un fichier météo CSV.
-- `station_fwi.py` : sélection d'une maille SAFRAN à partir de coordonnées GPS.
-- `plot_*.py` : graphiques FWI/SWI et analyses annuelles.
-- `Données_de_changement_climatique.R` : décomposition STL puis ajustement
-  ARIMA du résidu (nécessite le paquet R `forecast`).
-- `Bases_de_données/` : répertoire local facultatif pour les données d'entrée
-  et les résultats. Son contenu n'est pas suivi par Git.
+```text
+.
+├── src/fwi/                 # package Python
+├── R/                       # analyse climatique en R
+├── docs/                    # guide des modules et du flux de données
+├── data/                    # emplacement conseillé pour les données locales
+├── outputs/                 # emplacement conseillé pour les résultats
+├── pyproject.toml           # paquet, dépendances et commandes CLI
+├── requirements.txt         # installation pratique du projet
+└── README.md
+```
+
+Le dossier `../Bases_de_données/` de l'ancien fonctionnement est conservé,
+mais le parcours FWI et les deux tracés ci-dessous ne l'utilisent plus.
+Les archives téléchargées sont stockées dans `data/`, et les calculs et
+graphiques dans `outputs/`. Ces données locales sont ignorées par Git.
+
+Les articles, le rapport et les notes présents à côté du dépôt sont également
+des documents locaux, pas des fichiers source de l'application.
+Consulte [docs/structure.md](docs/structure.md) pour savoir quel module
+intervient dans chaque étape.
 
 ## Installation
 
@@ -23,53 +37,99 @@ Python 3.10 ou plus récent est nécessaire.
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-mkdir -p Bases_de_données
+python -m pip install -e .
 ```
 
-Place tes propres fichiers de données dans `Bases_de_données/`. Les fichiers
-de données météorologiques, résultats et graphiques ne sont pas fournis dans
-ce dépôt.
+Tu peux aussi installer le projet avec `python -m pip install -r requirements.txt`.
 
-## Calculer le FWI
+Les commandes `fwi-run-sim`, `fwi-plot-weather`, `fwi-plot-index` et
+`fwi-calculate-csv` sont alors disponibles dans l'environnement activé.
 
-Le format QUOT SIM2 (colonnes `DATE`, `T`, `HU`, `FF`, `PRELIQ`, et
-éventuellement `LAMBX` et `LAMBY`) est pris en charge. Les colonnes météo
-standard `month`, `day`, `temperature_c`, `relative_humidity` et `wind_kmh`
-sont également acceptées; `rain_mm` est facultative.
+## Calculer le FWI automatiquement
+
+Le parcours normal télécharge l'archive SIM de l'année choisie, demande une
+position, sélectionne la maille SAFRAN correspondante et calcule le FWI :
 
 ```bash
-python main.py \
-  --input Bases_de_données/mon_fichier_meteo.csv \
-  --output Bases_de_données/fwi_results.csv
+fwi-run-sim
 ```
 
-Pour calculer à une position GPS ou sur une maille donnée, ajoute soit
-`--latitude` et `--longitude`, soit `--lambx` et `--lamby`. Ces deux modes sont
-mutuellement exclusifs. Consulte `python main.py --help` pour les options.
+Les données sont prises en charge automatiquement. Consulte
+`fwi-run-sim --help` pour lancer le parcours avec des arguments au lieu des
+questions interactives.
 
-Les scripts de graphiques disposent de leurs propres options (`--help`) ou de
-chemins d'entrée définis dans le script. Place les fichiers requis dans
-`Bases_de_données/` avant de les lancer.
+## Tracer les données
 
-## Décomposition R facultative
+Les deux commandes de tracé réutilisent automatiquement l'archive et le
+résultat du dernier `fwi-run-sim`. Le tracé météo demande la colonne à afficher
+(par défaut `T`) :
 
-Installe le paquet R requis puis fournis les chemins du fichier d'entrée et du
-répertoire de sortie :
+```bash
+fwi-plot-weather
+```
+
+Le tracé d'indice demande lequel afficher (`ffmc`, `dmc`, `dc`, `isi`, `bui`,
+`fwi` ou `dsr`; par défaut `fwi`) :
+
+```bash
+fwi-plot-index
+```
+
+Les graphiques sont enregistrés dans `outputs/`. `fwi-plot-weather` accepte
+`--field` et `--fwi-results`; `fwi-plot-index` accepte `--index`. Les deux
+acceptent `--input` pour remplacer la sélection automatique et `--output`
+pour choisir le chemin du PNG.
+
+## Utiliser un autre CSV manuellement
+
+Pour un CSV QUOT ou standard fourni séparément, utilise la commande avancée
+`fwi-calculate-csv` avec un chemin explicite :
+
+```bash
+fwi-calculate-csv \
+  --input chemin/vers/mon_fichier.csv \
+  --output outputs/mon_calcul_fwi.csv
+```
+
+## Source et cache des données SIM
+
+`fwi-run-sim` utilise les archives annuelles publiques QUOT_SIM2 de
+[Météo-France sur data.gouv.fr](https://www.data.gouv.fr/datasets/donnees-changement-climatique-sim-quotidienne),
+sans clé d'API. Il conserve l'archive `.csv.gz` complète dans
+`data/raw/meteo_france/`. L'archive locale est réutilisée lors des lancements
+suivants; `--refresh` force son téléchargement à nouveau.
+
+Le parcours peut aussi être non interactif :
+
+```bash
+fwi-run-sim --year 2025 --latitude 43.089 --longitude 2.70178
+```
+
+Pour donner directement les coordonnées de la grille, utilise
+`--lambx` et `--lamby`. Les résultats FWI sont écrits dans `outputs/`.
+Le fichier téléchargé contient toutes les mailles; le calcul ne porte que sur
+la maille choisie.
+
+## Analyse R facultative
+
+Cette analyse reste indépendante du parcours automatique FWI et prend encore
+un fichier en entrée.
+Le script requiert le paquet R `forecast` :
 
 ```r
 install.packages("forecast")
 ```
 
+Depuis la racine du dépôt :
+
 ```bash
-Rscript Données_de_changement_climatique.R \
-  Bases_de_données/mon_fichier_meteo.csv \
-  Bases_de_données/resultats_arima
+Rscript R/climate_decomposition.R \
+  chemin/vers/mon_fichier_meteo.csv \
+  outputs/resultats_arima
 ```
 
-## Données et confidentialité
+## Développement
 
-Ne place pas de données confidentielles ou personnelles dans Git. Le fichier
-`.gitignore` exclut le répertoire `Bases_de_données/`, les environnements
-virtuels et les fichiers temporaires usuels. Vérifie les fichiers avec
-`git status` avant tout commit.
+Les données, résultats, environnements virtuels et caches sont exclus par
+`.gitignore`. Vérifie `git status` avant tout commit pour ne pas ajouter de
+données locales ou personnelles.

@@ -15,14 +15,14 @@ Returns:
     None: Initialise les attributs de l'objet.
 """
 
-from FFMC_calculation import fine_fuel_moisture_code
-from DMC_calculations import duff_moisture_code
-from DC_calculation import drought_code
-from fire_behavior_index import fire_behavior_indices
-from daily_severity import daily_severity_rating
+from .FFMC_calculation import fine_fuel_moisture_code
+from .DMC_calculations import duff_moisture_code
+from .DC_calculation import drought_code
+from .fire_behavior_index import fire_behavior_indices
+from .daily_severity import daily_severity_rating
 
-from class_weather_day import WeatherDay
-from class_fwi_result import FWIResult
+from .class_weather_day import WeatherDay
+from .class_fwi_result import FWIResult
 from typing import Iterable
 
 class FWICalculator:
