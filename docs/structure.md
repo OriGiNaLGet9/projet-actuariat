@@ -1,5 +1,8 @@
 # Se repérer dans le code
 
+Pour une explication complète des fonctions, de leurs paramètres et des flux
+de données, consulte [fonctionnement_detaille.md](fonctionnement_detaille.md).
+
 ## Organisation
 
 - `src/fwi/main.py` expose la commande de calcul FWI.
@@ -18,8 +21,6 @@
 - `src/fwi/plot_weather.py` trace une colonne météo de l'archive correspondant
   au dernier calcul.
 - `src/fwi/plot_fwi_index.py` trace un indice du dernier résultat FWI.
-- `src/fwi/download_sim_data.py` trouve et télécharge l'archive annuelle SIM,
-  puis calcule le FWI pour une maille sélectionnée.
 - `R/climate_decomposition.R` réalise l'analyse STL/ARIMA facultative.
 
 ## Flux de calcul
