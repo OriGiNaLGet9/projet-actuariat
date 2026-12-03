@@ -26,8 +26,10 @@ graphiques dans `outputs/`. Ces données locales sont ignorées par Git.
 
 Les articles, le rapport et les notes présents à côté du dépôt sont également
 des documents locaux, pas des fichiers source de l'application.
-Consulte [docs/structure.md](docs/structure.md) pour savoir quel module
-intervient dans chaque étape.
+Consulte [docs/structure.md](docs/structure.md) pour un repérage rapide dans
+les modules et [docs/fonctionnement_detaille.md](docs/fonctionnement_detaille.md)
+pour l'explication détaillée de l'arborescence, des fonctions et des flux de
+données.
 
 ## Installation
 
