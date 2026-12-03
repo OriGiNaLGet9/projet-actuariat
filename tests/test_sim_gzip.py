@@ -2,6 +2,7 @@ import csv
 import gzip
 import tempfile
 import unittest
+from argparse import ArgumentTypeError
 from io import BytesIO, StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -16,8 +17,14 @@ from fwi.download_sim_data import (
     validate_archive,
 )
 from fwi.plot_utils import latest_fwi_results, read_fwi_run_context
+from fwi.plot_utils import (
+    add_plot_date_marker,
+    parse_plot_date,
+    validate_plot_date,
+)
 from fwi.plot_weather import read_series as read_weather_plot_series
 from fwi.station_fwi import find_nearest_safran_cell
+from matplotlib.figure import Figure
 
 
 SAMPLE_CSV = (
@@ -131,6 +138,30 @@ class CompressedSimTests(unittest.TestCase):
             read_fwi_run_context(results_path),
             (2025, 6280.0, 17850.0),
         )
+
+    def test_plot_date_marker_is_validated_and_drawn_in_red(self) -> None:
+        marker_date = parse_plot_date("2025-01-02")
+        dates = [parse_plot_date("2025-01-01"), marker_date]
+        validate_plot_date(dates, marker_date)
+
+        figure = Figure()
+        axis = figure.subplots()
+        add_plot_date_marker(axis, marker_date)
+
+        line = axis.lines[0]
+        self.assertEqual(line.get_color(), "red")
+        self.assertEqual(line.get_xdata()[0], marker_date)
+        self.assertEqual(line.get_linestyle(), "--")
+
+    def test_plot_date_marker_rejects_dates_outside_the_series(self) -> None:
+        dates = [parse_plot_date("2025-01-01"), parse_plot_date("2025-01-02")]
+
+        with self.assertRaisesRegex(ValueError, "outside the plotted date range"):
+            validate_plot_date(dates, parse_plot_date("2025-01-03"))
+
+    def test_plot_date_parser_requires_iso_format(self) -> None:
+        with self.assertRaisesRegex(ArgumentTypeError, "expected YYYY-MM-DD"):
+            parse_plot_date("2025-1-2")
 
 
 if __name__ == "__main__":

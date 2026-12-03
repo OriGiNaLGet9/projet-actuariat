@@ -78,7 +78,13 @@ fwi-plot-index
 Les graphiques sont enregistrés dans `outputs/`. `fwi-plot-weather` accepte
 `--field` et `--fwi-results`; `fwi-plot-index` accepte `--index`. Les deux
 acceptent `--input` pour remplacer la sélection automatique et `--output`
-pour choisir le chemin du PNG.
+pour choisir le chemin du PNG. L'option facultative `--mark-date YYYY-MM-DD`
+ajoute une ligne verticale rouge à une date comprise dans la période tracée :
+
+```bash
+fwi-plot-index --index fwi --mark-date 2025-08-15
+fwi-plot-weather --field T --mark-date 2025-08-15
+```
 
 ## Utiliser un autre CSV manuellement
 
