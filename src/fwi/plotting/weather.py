@@ -10,34 +10,26 @@ from pathlib import Path
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 
-from ..ingestion.weather_csv import open_weather_csv
+from ..ingestion.weather_csv import QUOT_WEATHER_FIELDS, open_weather_csv
 from .utils import add_plot_date_marker
 
 
-def parse_date(row: dict[str, str], year: int, line_number: int) -> datetime:
-    if row.get("DATE"):
-        value = row["DATE"].strip()
-        for date_format in ("%Y%m%d", "%Y-%m-%d"):
-            try:
-                return datetime.strptime(value, date_format)
-            except ValueError:
-                continue
-        raise ValueError(
-            f"Invalid DATE on CSV line {line_number}: {value!r}; "
-            "expected YYYYMMDD or YYYY-MM-DD"
-        )
-    try:
-        return datetime(year, int(row["month"]), int(row["day"]))
-    except (KeyError, TypeError, ValueError) as error:
-        raise ValueError(
-            f"Invalid date on CSV line {line_number}; expected DATE or month/day columns"
-        ) from error
+def parse_date(row: dict[str, str], line_number: int) -> datetime:
+    value = (row.get("DATE") or "").strip()
+    for date_format in ("%Y%m%d", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(value, date_format)
+        except ValueError:
+            continue
+    raise ValueError(
+        f"Invalid QUOT DATE on CSV line {line_number}: {value!r}; "
+        "expected YYYYMMDD or YYYY-MM-DD"
+    )
 
 
 def read_series(
     path: Path,
     field: str,
-    year: int,
     lambx: float | None,
     lamby: float | None,
 ) -> tuple[list[datetime], list[float]]:
@@ -52,16 +44,20 @@ def read_series(
         csvfile.seek(0)
         reader = csv.DictReader(csvfile, delimiter=delimiter)
         columns = set(reader.fieldnames or [])
-        if field not in columns:
+        required = {"DATE", *QUOT_WEATHER_FIELDS}
+        missing = required - columns
+        if missing:
             raise ValueError(
-                f"Column {field!r} not found. Available columns: "
-                + ", ".join(sorted(columns))
+                "Expected a QUOT SIM2 CSV; missing columns: "
+                + ", ".join(sorted(missing))
+            )
+        if field not in QUOT_WEATHER_FIELDS:
+            raise ValueError(
+                f"Column {field!r} is not a QUOT SIM2 weather field. "
+                f"Choose from: {', '.join(QUOT_WEATHER_FIELDS)}"
             )
         if lambx is not None and not {"LAMBX", "LAMBY"}.issubset(columns):
             raise ValueError("Grid selection requires LAMBX and LAMBY columns")
-        if "DATE" not in columns and not {"month", "day"}.issubset(columns):
-            raise ValueError("The CSV must contain DATE or both month and day columns")
-
         grouped: dict[datetime, list[float]] = defaultdict(list)
         for line_number, row in enumerate(reader, start=2):
             if lambx is not None:
@@ -85,7 +81,7 @@ def read_series(
                     f"Invalid numeric value for {field} on CSV line {line_number}: "
                     f"{value_text!r}"
                 ) from error
-            date = parse_date(row, year, line_number)
+            date = parse_date(row, line_number)
             grouped[date].append(value)
 
     if not grouped:
@@ -102,12 +98,13 @@ def available_fields(path: Path) -> list[str]:
         raise ValueError(f"The input CSV is empty: {path}")
     delimiter = ";" if header.count(";") > header.count(",") else ","
     fields = next(csv.reader([header], delimiter=delimiter))
-    available = [
-        field for field in fields if field not in {"DATE", "LAMBX", "LAMBY"}
-    ]
-    if not available:
-        raise ValueError(f"No weather columns found in {path}")
-    return available
+    missing = {"DATE", *QUOT_WEATHER_FIELDS} - set(fields)
+    if missing:
+        raise ValueError(
+            "Expected a QUOT SIM2 CSV; missing columns: "
+            + ", ".join(sorted(missing))
+        )
+    return [field for field in fields if field in QUOT_WEATHER_FIELDS]
 
 
 def save_weather_plot(

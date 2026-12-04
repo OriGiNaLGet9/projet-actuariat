@@ -31,7 +31,8 @@ def main() -> None:
     output_dir = project_dir / "outputs"
     parser = argparse.ArgumentParser(
         description=(
-            "Calculate daily FWI indices from an explicit CSV, optionally for "
+            "Calculate daily FWI indices from an explicit QUOT SIM2 CSV, "
+            "optionally for "
             "one LAMBX/LAMBY grid cell. These are grid coordinates, not "
             "latitude/longitude. GPS coordinates can also be supplied to "
             "select the nearest SAFRAN grid cell."
@@ -41,7 +42,7 @@ def main() -> None:
         "--input",
         type=Path,
         required=True,
-        help="Input CSV or gzip-compressed CSV",
+        help="Input QUOT SIM2 CSV or gzip-compressed archive",
     )
     parser.add_argument(
         "--output",

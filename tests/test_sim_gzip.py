@@ -68,7 +68,6 @@ class CompressedSimTests(unittest.TestCase):
         dates, values = read_weather_plot_series(
             self.archive_path,
             "T",
-            2025,
             6280.0,
             17850.0,
         )
@@ -78,6 +77,19 @@ class CompressedSimTests(unittest.TestCase):
             "2025-01-02",
         ])
         self.assertEqual(values, [15.0, 16.0])
+
+    def test_rejects_non_quot_weather_csv(self) -> None:
+        standard_csv = self.directory / "weather.csv"
+        standard_csv.write_text(
+            "month,day,temperature_c,relative_humidity,wind_kmh\n"
+            "1,1,15,40,2\n",
+            encoding="utf-8",
+        )
+
+        with self.assertRaisesRegex(ValueError, "Expected a QUOT SIM2 CSV"):
+            read_weather_csv(str(standard_csv))
+        with self.assertRaisesRegex(ValueError, "Expected a QUOT SIM2 CSV"):
+            read_weather_plot_series(standard_csv, "T", None, None)
 
     def test_finds_nearest_cell_in_gzip_archive(self) -> None:
         grid_to_gps = Transformer.from_crs("EPSG:27572", "EPSG:4326", always_xy=True)

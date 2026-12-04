@@ -30,8 +30,8 @@ Les quatre noms de commande sont reliés à leur fonction `main()` dans
 
 ### `ingestion/` — acquisition et parsing
 
-- `weather_csv.py` : ouverture des CSV normaux ou gzip, parsing des formats
-  standard et QUOT, et écriture des résultats CSV.
+- `weather_csv.py` : ouverture et parsing des CSV QUOT SIM2 (simples ou gzip)
+  et écriture des résultats CSV.
 - `sim_archive.py` : découverte des ressources data.gouv.fr, téléchargement
   et validation des archives annuelles SIM.
 - `safran.py` : projection GPS et recherche de la maille SAFRAN la plus proche.
