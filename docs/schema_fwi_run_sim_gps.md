@@ -3,17 +3,20 @@
 Ce schéma suit une exécution typique telle que :
 
 ```bash
-fwi-run-sim --year 2025 --latitude 44.874071 --longitude -1.087376
+fwi-run-sim --year 2025 --latitude 44.874071 --longitude -1.087376 \
+  --date 2025-08-16
 ```
 
 Le parcours utilise l'archive SIM annuelle complète, mais ne calcule le FWI
-que pour la maille SAFRAN la plus proche des coordonnées GPS.
+que pour la maille SAFRAN la plus proche des coordonnées GPS. `--date` est
+facultatif; lorsqu'il est fourni, la commande affiche le FWI maximal du 9 au
+15 août 2025, la date de référence elle-même étant exclue.
 
 ## Schéma des fichiers et appels
 
 ```mermaid
 flowchart TD
-    cmd["Terminal<br/>fwi-run-sim --year ... --latitude ... --longitude ..."]
+    cmd["Terminal<br/>fwi-run-sim --year ... --latitude ... --longitude ...<br/>[--date YYYY-MM-DD]"]
     entry["pyproject.toml<br/>fwi-run-sim → fwi.cli.run_sim:main"]
     cli["src/fwi/cli/run_sim.py<br/>main(): parse les options et orchestre le parcours"]
 
@@ -50,10 +53,66 @@ flowchart TD
     result --> writer["write_results_csv()<br/>src/fwi/ingestion/weather_csv.py"]
     writer --> output[("outputs/fwi_<année>_gps_<br/>latitude_longitude.csv")]
 
-    cell --> summary["Retour au CLI<br/>affiche la maille et sa distance"]
-    output --> summary
-    summary --> done["Affiche le nombre de jours<br/>et le chemin du CSV"]
+    cell --> mapped["Retour au CLI<br/>affiche la maille et sa distance"]
+    result --> summary["src/fwi/cli/summary.py<br/>print_recent_fwi_max()<br/>sans --date : 7 jours jusqu'à la dernière date<br/>avec --date J : fenêtre J-7 à J-1"]
+    summary --> done["Affiche le FWI maximal<br/>le nombre de jours et le chemin du CSV"]
+    output --> done
 ```
+
+## Comment la conversion GPS → Lambert fonctionne
+
+Le code concerné est `find_nearest_safran_cell()` dans
+`src/fwi/ingestion/safran.py`. Il ne transforme pas directement une latitude et
+une longitude en identifiants `LAMBX` et `LAMBY`; il projette le point GPS dans
+un plan métrique, puis choisit parmi les mailles disponibles celle qui en est
+la plus proche.
+
+1. **Entrée GPS en degrés.** L'utilisateur fournit une latitude et une
+   longitude en degrés décimaux, dans le système géographique WGS84
+   (`EPSG:4326`). Le code vérifie que latitude est entre -90 et 90, longitude
+   entre -180 et 180, et que les deux nombres sont finis.
+2. **Projection vers Lambert II étendu.** `pyproj.Transformer` est configuré
+   de `EPSG:4326` vers `EPSG:27572`. Ce dernier est un système projeté utilisé
+   ici pour la grille SAFRAN, avec des coordonnées métriques x/y. La conversion
+   n'est pas une multiplication simple : c'est une transformation
+   cartographique qui tient compte de la projection et de son origine.
+3. **Ordre des coordonnées.** Le transformateur est créé avec
+   `always_xy=True`, ce qui impose de lui donner x puis y. Pour un point GPS,
+   cela signifie **longitude puis latitude**, même si l'interface et la
+   fonction présentent les paramètres dans l'ordre latitude, longitude. Le
+   code appelle donc `transform(longitude, latitude)`. `errcheck=True` demande
+   à `pyproj` de signaler une transformation invalide au lieu de renvoyer une
+   valeur d'échec silencieuse.
+4. **Résultat projeté.** La transformation renvoie `(target_x, target_y)` en
+   mètres dans EPSG:27572. Par exemple, pour latitude `44.874071` et longitude
+   `-1.087376`, le résultat est approximativement `x = 329 409 m`,
+   `y = 1 991 824 m`. Ce sont les coordonnées projetées du point, pas encore
+   les coordonnées d'une maille SAFRAN.
+5. **Comparaison avec les mailles QUOT.** Le fichier contient les colonnes
+   `LAMBX` et `LAMBY` en hectomètres (une unité vaut 100 m). Le code récupère
+   les couples distincts présents dans le fichier, les convertit en mètres
+   (`x_cell = LAMBX × 100`, `y_cell = LAMBY × 100`) et compare chacun au point
+   projeté avec une distance euclidienne dans le plan.
+6. **Choix et contrôle de distance.** Le couple dont la distance est la plus
+   petite devient la `SafranGridCell`. Cette distance est convertie en
+   kilomètres et comparée à `max_distance_km` (8 km par défaut). Si la maille
+   la plus proche dépasse la limite, le calcul est interrompu avec une erreur;
+   le programme n'associe pas silencieusement le point à une maille éloignée.
+
+On peut résumer l'opération ainsi :
+
+```text
+(longitude, latitude) en degrés
+       │ pyproj : EPSG:4326 → EPSG:27572
+       ▼
+(target_x, target_y) en mètres
+       │ comparaison avec (100 × LAMBX, 100 × LAMBY)
+       ▼
+maille SAFRAN la plus proche + distance en kilomètres
+```
+
+Le seuil de 8 km contrôle l'association GPS → grille; il ne modifie ni les
+coordonnées de la maille ni les observations météo qui seront ensuite lues.
 
 ## À retenir
 

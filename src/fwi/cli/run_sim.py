@@ -16,6 +16,7 @@ from ..ingestion.sim_archive import (
     get_annual_resources,
     validate_archive,
 )
+from .summary import parse_reference_date, print_recent_fwi_max
 
 
 def prompt_year(available_years: list[int]) -> int:
@@ -72,6 +73,14 @@ def main() -> None:
     parser.add_argument("--longitude", type=float, help="GPS longitude")
     parser.add_argument("--lambx", type=float, help="SAFRAN grid coordinate LAMBX")
     parser.add_argument("--lamby", type=float, help="SAFRAN grid coordinate LAMBY")
+    parser.add_argument(
+        "--date",
+        type=parse_reference_date,
+        help=(
+            "Reference date (YYYY-MM-DD); report the maximum FWI over the "
+            "seven calendar days before this date"
+        ),
+    )
     parser.add_argument(
         "--max-distance-km",
         type=float,
@@ -170,6 +179,10 @@ def main() -> None:
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
+    try:
+        print_recent_fwi_max(results, reference_date=args.date)
+    except ValueError as error:
+        parser.error(str(error))
     print(f"{len(results)} jours calculés. Résultats : {output_path}")
 
 

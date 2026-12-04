@@ -64,7 +64,15 @@ fwi-run-sim
 
 Les données sont prises en charge automatiquement. Consulte
 `fwi-run-sim --help` pour lancer le parcours avec des arguments au lieu des
-questions interactives.
+questions interactives. Après chaque calcul, la commande affiche aussi le FWI
+maximum de la fenêtre des 7 derniers jours disponibles.
+Avec `--date YYYY-MM-DD`, elle affiche plutôt le maximum des 7 jours
+calendaires précédant cette date (date de référence exclue).
+
+```bash
+fwi-run-sim --year 2025 --latitude 44.874071 --longitude -1.087376 \
+  --date 2025-08-16
+```
 
 ## Tracer les données
 
@@ -103,6 +111,17 @@ Pour un CSV QUOT ou standard fourni séparément, utilise la commande avancée
 fwi-calculate-csv \
   --input chemin/vers/mon_fichier.csv \
   --output outputs/mon_calcul_fwi.csv
+```
+
+Cette commande affiche également le FWI maximum des 7 derniers jours
+disponibles (ou des 7 derniers enregistrements calculés si le CSV ne contient
+pas de dates). L'option `--date YYYY-MM-DD` permet de demander le maximum des
+7 jours calendaires précédant une date de référence; cette option nécessite
+un CSV contenant des dates :
+
+```bash
+fwi-calculate-csv --input chemin/vers/mon_fichier_date.csv \
+  --date 2025-08-16
 ```
 
 ## Source et cache des données SIM

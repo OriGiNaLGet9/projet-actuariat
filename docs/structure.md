@@ -21,6 +21,8 @@ src/fwi/
 - `calculate_csv.py` : commande `fwi-calculate-csv`.
 - `run_sim.py` : commande `fwi-run-sim`; sélection de l'année et de la
   position, puis orchestration du téléchargement et du calcul.
+- `summary.py` : affichage du FWI maximal des 7 derniers jours, ou des 7 jours
+  précédant une date de référence.
 - `plot_weather.py` et `plot_index.py` : options des deux commandes de tracé.
 
 Les quatre noms de commande sont reliés à leur fonction `main()` dans
