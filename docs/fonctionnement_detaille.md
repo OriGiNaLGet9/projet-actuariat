@@ -1,6 +1,6 @@
 # Fonctionnement détaillé du projet
 
-Ce document décrit le code présent dans `src/fwi/` et `R/` : son organisation,
+Ce document décrit le code présent dans `src/fwi/` : son organisation,
 le cheminement des données, le rôle et les paramètres des fonctions, ainsi que
 les fichiers produits. Il explique les traitements sans recopier leur
 implémentation ligne par ligne.
@@ -9,21 +9,14 @@ Pour visualiser le parcours d'une exécution GPS de `fwi-run-sim`, consulte
 
 ## 1. Vue d'ensemble
 
-Le projet contient deux parcours d'analyse, indépendants l'un de l'autre :
+Le parcours Python FWI lit un fichier météo QUOT SIM2 (CSV ou archive
+compressée), construit une observation par jour, calcule successivement
+les indices du système canadien FWI et écrit les résultats. Le parcours SIM
+peut télécharger et mettre en cache une archive annuelle, puis choisir une
+maille SAFRAN à partir de coordonnées GPS.
 
-1. **Le parcours Python FWI** lit un fichier météo QUOT SIM2 (CSV ou archive
-   compressée), construit une observation par jour, calcule successivement
-   les indices du système canadien FWI et écrit les résultats. Le parcours
-   SIM peut télécharger et mettre en cache une archive annuelle, puis choisir
-   une maille SAFRAN à partir de coordonnées GPS.
-2. **Le script R STL/ARIMA** lit un CSV QUOT fourni en argument, calcule la
-   moyenne journalière de la température sur toutes les coordonnées, sépare
-   cette série en tendance, saisonnalité hebdomadaire et résidu STL, puis
-   ajuste un modèle ARIMA au résidu.
-
-Le calcul Python est séquentiel : les trois codes d'humidité du jour
-deviennent les valeurs de départ du lendemain. Le script R, lui, ne calcule
-pas de FWI et n'est pas appelé par les commandes Python.
+Le calcul est séquentiel : les trois codes d'humidité du jour deviennent les
+valeurs de départ du lendemain.
 
 ### Esprit de conception : séparer acquisition, parsing et calcul
 
@@ -74,8 +67,6 @@ parser CSV → WeatherDay → FWICalculator
         ▼
 CSV de résultats FWI ──→ fwi-plot-index ──→ PNG
 Archive météo ─────────→ fwi-plot-weather ─→ PNG
-
-CSV QUOT ──→ R/climate_decomposition.R ──→ CSV, résumé texte et PNG
 ```
 
 ## 2. Arborescence et rôle des fichiers
@@ -101,7 +92,6 @@ CSV QUOT ──→ R/climate_decomposition.R ──→ CSV, résumé texte et PN
 | `src/fwi/plotting/utils.py` | Date repère, découverte du dernier calcul automatique et lecture de son contexte. |
 | `src/fwi/plotting/weather.py`, `index.py` | Lecture des séries et fonctions d'enregistrement des graphiques météo et FWI. |
 | `src/fwi/__init__.py` | Marque `fwi` comme package Python et en fournit la courte description. |
-| `R/climate_decomposition.R` | Analyse distincte de température par décomposition STL puis ajustement ARIMA. |
 | `tests/test_sim_gzip.py` | Tests ciblés sur les archives gzip, la maille, le téléchargement, les dates de tracé et le contexte d'un calcul automatique. |
 | `data/raw/meteo_france/` | Emplacement du cache local des archives SIM annuelles compressées. |
 | `outputs/` | Emplacement des CSV de résultats et des graphiques. |
@@ -149,9 +139,8 @@ observations par date et en calcule la moyenne spatiale.
 
 Le parseur du calcul n'est pas réutilisé tel quel pour les tracés : le tracé
 météo lit seulement la colonne demandée et ses dates, tandis que le tracé
-d'indice lit le CSV de résultats. L'analyse R utilise encore son propre
-lecteur (`read.csv`). Chaque lecteur adapte donc son entrée au besoin de
-l'étape concernée.
+d'indice lit le CSV de résultats. Chaque lecteur adapte son entrée au besoin
+de l'étape concernée.
 
 ### 3.2 Formats acceptés par le calculateur
 
@@ -614,49 +603,7 @@ Les deux commandes utilisent Matplotlib, une figure de 12 × 5 pouces, des
 graduations de dates automatiques, une grille discrète et une résolution de
 160 dpi. Elles ferment la figure après son enregistrement.
 
-## 8. Analyse indépendante en R
-
-`R/climate_decomposition.R` accepte jusqu'à deux arguments positionnels :
-chemin du CSV, puis dossier de sortie. Les valeurs de repli pointent vers des
-chemins de l'ancien fonctionnement autour de `Bases_de_données`; il est donc
-préférable de fournir explicitement les chemins depuis la racine du projet.
-La variable analysée est fixée dans le script à `T` et la période saisonnière
-à 7 jours. Le package R `forecast` est requis.
-
-Le traitement se déroule ainsi :
-
-1. Il vérifie la présence du package, du fichier et des colonnes `DATE` et
-   `T`. Il lit un CSV séparé par `;`, avec `.` comme séparateur décimal.
-2. Il interprète `DATE` en `YYYYMMDD` et convertit `T` en nombre. Une série
-   sans aucune valeur numérique est refusée.
-3. Il agrège les valeurs sur toutes les coordonnées en moyenne par jour,
-   ignore les valeurs manquantes au sein d'un groupe, trie les dates et retire
-   les journées sans moyenne.
-4. Il exige au moins deux périodes complètes, soit 14 jours pour la période
-   fixe de 7 jours, et refuse toute journée manquante entre le début et la fin.
-   Cette régularité est nécessaire à la série temporelle journalière.
-5. `stats::stl` avec saisonnalité périodique et option robuste sépare la
-   série en tendance, saisonnalité et résidu. `forecast::auto.arima` ajuste
-   ensuite un ARIMA saisonnier au résidu STL; la recherche est configurée pour
-   être stepwise, sans approximation, sans drift et avec `max.order = 5`.
-6. Les valeurs ajustées ARIMA non finies sont remplacées par zéro. Le signal
-   estimé est tendance + saisonnalité + résidu ajusté; le bruit est le résidu
-   STL moins son ajustement ARIMA.
-
-Le dossier de sortie reçoit :
-
-* `decomposition_T.csv` : dates, moyenne observée, tendance, saisonnalité
-  hebdomadaire, résidu STL, résidu ajusté, signal estimé et bruit;
-* `resume_modele.txt` : paramètres de la série, dates, détail du modèle ARIMA
-  affiché et AICc;
-* `decomposition_T.png` : quatre panneaux (série moyenne, tendance,
-  saisonnalité, bruit), au format PNG 1200 × 900.
-
-Cette analyse est une moyenne temporelle **spatiale sur toutes les mailles**,
-contrairement au parcours FWI automatique qui sélectionne normalement une
-maille pour le calcul.
-
-## 9. Installation, dépendances et tests
+## 8. Installation, dépendances et tests
 
 `pyproject.toml` déclare Python 3.10 ou plus récent, les dépendances
 d'exécution `pyproj` et `matplotlib`, et les commandes :
@@ -668,7 +615,6 @@ d'exécution `pyproj` et `matplotlib`, et les commandes :
 
 Les autres modules Python utilisés pour CSV, gzip, arguments, dates, calculs
 numériques usuels et requêtes HTTP proviennent de la bibliothèque standard.
-Le script R a sa dépendance dédiée `forecast`.
 
 Le test `tests/test_sim_gzip.py` exerce notamment l'ouverture des archives
 gzip, le filtrage de maille, la conversion du vent, la projection GPS, la

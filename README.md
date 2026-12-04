@@ -3,7 +3,7 @@
 Outils Python pour calculer le système canadien Fire Weather Index (FWI) à
 partir de données météo journalières, tracer une variable météo brute ou un
 indice calculé, et télécharger automatiquement les archives SIM annuelles de
-Météo-France. Un script R facultatif réalise une décomposition STL/ARIMA.
+Météo-France.
 
 ## Plan du projet
 
@@ -15,7 +15,6 @@ Météo-France. Un script R facultatif réalise une décomposition STL/ARIMA.
 │   ├── models/              # structures des observations et résultats
 │   ├── calculations/        # calculs FWI et orchestration
 │   └── plotting/            # lecture de séries et graphiques
-├── R/                       # analyse climatique en R
 ├── docs/                    # guide des modules et du flux de données
 ├── data/                    # emplacement conseillé pour les données locales
 ├── outputs/                 # emplacement conseillé pour les résultats
@@ -141,24 +140,6 @@ Pour donner directement les coordonnées de la grille, utilise
 `--lambx` et `--lamby`. Les résultats FWI sont écrits dans `outputs/`.
 Le fichier téléchargé contient toutes les mailles; le calcul ne porte que sur
 la maille choisie.
-
-## Analyse R facultative
-
-Cette analyse reste indépendante du parcours automatique FWI et prend encore
-un fichier en entrée.
-Le script requiert le paquet R `forecast` :
-
-```r
-install.packages("forecast")
-```
-
-Depuis la racine du dépôt :
-
-```bash
-Rscript R/climate_decomposition.R \
-  chemin/vers/mon_fichier_meteo.csv \
-  outputs/resultats_arima
-```
 
 ## Développement
 
