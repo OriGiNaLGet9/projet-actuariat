@@ -89,6 +89,7 @@ CSV QUOT ──→ R/climate_decomposition.R ──→ CSV, résumé texte et PN
 | `src/fwi/cli/` | Points d'entrée terminal; sépare l'interprétation des options de la logique de calcul et de tracé. |
 | `src/fwi/cli/calculate_csv.py` | `main()` de `fwi-calculate-csv`; valide les options et route vers le calcul manuel ou GPS. |
 | `src/fwi/cli/run_sim.py` | `main()` de `fwi-run-sim`, avec les invites interactives et l'orchestration du parcours SIM. |
+| `src/fwi/cli/summary.py` | Affiche le FWI maximal sur la dernière fenêtre de 7 jours ou sur celle précédant une date donnée. |
 | `src/fwi/cli/plot_weather.py`, `src/fwi/cli/plot_index.py` | Parseurs d'options et orchestration des deux commandes de tracé. |
 | `src/fwi/ingestion/` | Récupération et parsing des archives/données météo, ainsi que sélection de maille. |
 | `src/fwi/ingestion/weather_csv.py` | Ouverture des CSV/gzip, parsing des formats météo et écriture du CSV de résultats. |
@@ -405,13 +406,27 @@ max_distance_km=8.0)` :
 
 1. vérifie les plages et la finitude des coordonnées GPS ainsi que la limite de
    distance, si elle est activée;
-2. projette longitude/latitude de WGS84 (`EPSG:4326`) en Lambert II étendu
-   (`EPSG:27572`) via `pyproj`, en respectant l'ordre longitude puis latitude;
-3. parcourt le CSV et extrait les couples uniques `LAMBX`, `LAMBY`;
-4. interprète ces coordonnées SAFRAN en hectomètres (unité de grille de
-   100 mètres), puis prend la maille à distance euclidienne projetée minimale;
-5. convertit la distance en kilomètres et refuse par défaut une maille située
-   à plus de 8 km.
+2. utilise `pyproj.Transformer` pour projeter les coordonnées géographiques
+   WGS84 (`EPSG:4326`) dans le système projeté Lambert II étendu (`EPSG:27572`).
+   L'appel transmet `(longitude, latitude)` parce que `always_xy=True` impose
+   l'ordre x/y, même si les coordonnées de l'utilisateur sont données
+   latitude puis longitude. Le résultat `target_x`, `target_y` est en mètres;
+3. parse le CSV et extrait les couples uniques `LAMBX`, `LAMBY` réellement
+   présents dans l'archive;
+4. convertit les coordonnées SAFRAN en mètres en les multipliant par 100,
+   car les colonnes QUOT sont exprimées en hectomètres. Pour chaque maille,
+   il calcule la distance euclidienne entre le point projeté et les coordonnées
+   de chaque maille, puis retient la distance la plus petite;
+5. recalcule cette distance avec `hypot`, la convertit en kilomètres et refuse
+   par défaut une maille située à plus de 8 km.
+
+Il ne s'agit donc pas de remplacer directement les degrés par des valeurs
+`LAMBX`/`LAMBY`. Le point GPS est d'abord exprimé dans un plan métrique; il est
+ensuite associé à la maille disponible la plus proche. Cette projection est
+nécessaire pour comparer des distances en mètres, alors que longitude et
+latitude sont des angles et que leurs écarts ne représentent pas partout la
+même distance au sol. Le détail de cette étape et un exemple numérique sont
+présentés dans [le schéma GPS](schema_fwi_run_sim_gps.md).
 
 La limite peut être désactivée par un appel Python avec `None` (la commande
 `fwi-run-sim` exige une limite positive via son option CLI). Cette sélection
@@ -435,6 +450,7 @@ et non interactif. Les options sont :
 | `--year` | Année de l'archive; si omise, demande interactive. |
 | `--latitude`, `--longitude` | Position GPS; ces deux options sont indissociables. |
 | `--lambx`, `--lamby` | Coordonnées SAFRAN; elles doivent être fournies ensemble et ne peuvent pas accompagner GPS. |
+| `--date YYYY-MM-DD` | Date de référence facultative; affiche le FWI maximal des 7 jours calendaires précédents, sans inclure cette date. |
 | `--max-distance-km` | Distance GPS maximale à la maille, 8 km par défaut. |
 | `--refresh` | Re-télécharge même si l'archive est déjà en cache. |
 
@@ -452,6 +468,13 @@ plus proche du GPS, soit la maille explicite, puis écrit le CSV dans
 `fwi_<année>_gps_<latitude>_<longitude>.csv` et
 `fwi_<année>_grid_<lambx>_<lamby>.csv`.
 
+Après le calcul, `print_recent_fwi_max()` dans `src/fwi/cli/summary.py`
+affiche le FWI maximal et sa date. Sans `--date`, la fenêtre correspond aux
+7 jours calendaires se terminant à la date la plus récente des résultats.
+Avec `--date YYYY-MM-DD`, elle couvre les dates allant de J-7 à J-1 : la date
+de référence J n'est pas incluse. Si aucune observation n'existe dans la
+fenêtre, la commande signale une erreur.
+
 ## 6. Commande de calcul CSV manuel
 
 `main()` dans `src/fwi/cli/calculate_csv.py` expose `fwi-calculate-csv`. Elle requiert
@@ -459,6 +482,12 @@ plus proche du GPS, soit la maille explicite, puis écrit le CSV dans
 maille QUOT via `--lambx` et `--lamby`, ou demander la sélection GPS via
 `--latitude` et `--longitude`. Les deux coordonnées de chaque paire doivent
 être présentes ensemble; GPS et grille ne peuvent pas être combinés.
+Cette commande accepte également `--date YYYY-MM-DD` avec la même définition
+de fenêtre que `fwi-run-sim`. Cette option exige que les résultats aient des
+dates; elle ne peut donc pas être utilisée avec un CSV standard sans dates.
+Sans `--date`, un CSV daté utilise la fenêtre de 7 jours se terminant à sa
+date la plus récente, tandis qu'un CSV non daté utilise ses 7 derniers
+enregistrements calculés.
 
 Sans sortie explicite, le fichier est créé sous `outputs/` avec un nom
 `fwi_results.csv`, `fwi_results_<lambx>_<lamby>.csv` ou
@@ -486,7 +515,9 @@ Les options ont les rôles suivants :
   selon le mode de sélection;
 * `--lambx` et `--lamby` sont des nombres représentant les coordonnées d'une
   maille SAFRAN, et non des coordonnées GPS;
-* `--latitude` et `--longitude` sont des nombres GPS en degrés décimaux.
+* `--latitude` et `--longitude` sont des nombres GPS en degrés décimaux;
+* `--date` est une date stricte au format `YYYY-MM-DD`; elle définit la fin
+  exclusive de la période de sept jours à résumer.
 
 Après `parse_args()`, `main()` effectue des contrôles de cohérence entre les
 options : les coordonnées de grille doivent être fournies par paire, les
@@ -511,7 +542,8 @@ Enfin, `main()` route le travail sans analyser elle-même les lignes météo :
   coordonnées de grille éventuelles.
 
 Après le retour de ces fonctions, elle affiche la maille retenue en mode GPS,
-puis le nombre de journées calculées et le chemin du CSV produit.
+puis le FWI maximal pour la période choisie, le nombre de journées calculées
+et le chemin du CSV produit.
 
 Le lien entre le nom de commande tapé dans le terminal et cette fonction est
 déclaré dans `pyproject.toml` :

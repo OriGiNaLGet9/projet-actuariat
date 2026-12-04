@@ -23,6 +23,7 @@ from ..calculations.workflow import (
     calculate_from_csv,
     calculate_fwi_for_gps_station,
 )
+from .summary import parse_reference_date, print_recent_fwi_max
 
 
 def main() -> None:
@@ -67,6 +68,14 @@ def main() -> None:
         type=float,
         help="Station longitude in decimal degrees (use with --latitude)",
     )
+    parser.add_argument(
+        "--date",
+        type=parse_reference_date,
+        help=(
+            "Reference date (YYYY-MM-DD); report the maximum FWI over the "
+            "seven calendar days before this date"
+        ),
+    )
     args = parser.parse_args()
     if (args.lambx is None) != (args.lamby is None):
         parser.error("--lambx and --lamby must be supplied together")
@@ -107,6 +116,10 @@ def main() -> None:
             lambx=args.lambx,
             lamby=args.lamby,
         )
+    try:
+        print_recent_fwi_max(results, reference_date=args.date)
+    except ValueError as error:
+        parser.error(str(error))
     print(f"{len(results)} daily records written to {output_path}")
 
 
