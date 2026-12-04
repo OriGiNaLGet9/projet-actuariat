@@ -59,9 +59,6 @@ Les quatre noms de commande sont reliés à leur fonction `main()` dans
 - `weather.py` : lecture d'une variable météo et enregistrement de son graphique.
 - `index.py` : lecture d'un indice calculé et enregistrement de son graphique.
 
-`R/climate_decomposition.R` réalise une analyse STL/ARIMA indépendante du
-parcours FWI Python.
-
 ## Flux du calcul FWI
 
 ```text
