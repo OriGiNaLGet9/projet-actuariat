@@ -8,9 +8,11 @@ from typing import Iterable, TextIO
 import csv
 import math
 
+QUOT_WEATHER_FIELDS = ("T", "HU", "FF", "PRELIQ")
+
 
 def open_weather_csv(path: str | Path) -> TextIO:
-    """Open plain-text or gzip-compressed weather CSV data."""
+    """Open a plain-text or gzip-compressed QUOT SIM2 CSV."""
     path = Path(path)
     if path.suffix.lower() == ".gz":
         return gzip.open(path, "rt", newline="", encoding="utf-8-sig")
@@ -22,17 +24,7 @@ def read_weather_csv(
     lambx: float | None = None,
     lamby: float | None = None,
 ) -> list[WeatherDay]:
-    """
-    Read a standard weather CSV or a QUOT SIM2 data file.
-
-    Standard columns are month, day, temperature_c, relative_humidity,
-    wind_kmh, and optionally rain_mm.
-
-    QUOT columns are DATE, T, HU, FF, and PRELIQ. By default, values are
-    averaged across coordinates by date. When lambx and lamby are provided,
-    only that grid cell is used and its daily values are not spatially averaged.
-    FF is converted from m/s to km/h; PRELIQ supplies liquid rainfall.
-    """
+    """Read QUOT SIM2 weather data and optionally select one grid cell."""
     if (lambx is None) != (lamby is None):
         raise ValueError("lambx and lamby must be provided together")
     if lambx is not None and (not math.isfinite(lambx) or not math.isfinite(lamby)):
@@ -46,38 +38,13 @@ def read_weather_csv(
         csvfile.seek(0)
         reader = csv.DictReader(csvfile, delimiter=delimiter)
         columns = set(reader.fieldnames or [])
-
-        if {"DATE", "T", "HU", "FF", "PRELIQ"}.issubset(columns):
-            return _read_quot_weather(reader, lambx, lamby)
-        if lambx is not None:
-            raise ValueError(
-                "Grid-cell selection requires a QUOT CSV with LAMBX and LAMBY columns"
-            )
-
-        required = {
-            "month", "day", "temperature_c",
-            "relative_humidity", "wind_kmh",
-        }
-        missing = required - columns
+        missing = {"DATE", *QUOT_WEATHER_FIELDS} - columns
         if missing:
-            raise ValueError(f"Missing CSV columns: {', '.join(sorted(missing))}")
-
-        days: list[WeatherDay] = []
-        for row in reader:
-            try:
-                days.append(
-                    WeatherDay(
-                        month=int(row["month"]),
-                        day=int(row["day"]),
-                        temperature_c=float(row["temperature_c"]),
-                        relative_humidity=float(row["relative_humidity"]),
-                        wind_kmh=float(row["wind_kmh"]),
-                        rain_mm=float(row.get("rain_mm") or 0.0),
-                    )
-                )
-            except (TypeError, ValueError) as error:
-                raise ValueError(f"Invalid weather data in CSV row: {row}") from error
-        return days
+            raise ValueError(
+                "Expected a QUOT SIM2 CSV; missing columns: "
+                + ", ".join(sorted(missing))
+            )
+        return _read_quot_weather(reader, lambx, lamby)
 
 
 def _read_quot_weather(
@@ -85,7 +52,7 @@ def _read_quot_weather(
     selected_lambx: float | None = None,
     selected_lamby: float | None = None,
 ) -> list[WeatherDay]:
-    fields = ("T", "HU", "FF", "PRELIQ")
+    fields = QUOT_WEATHER_FIELDS
     if selected_lambx is not None:
         missing_coordinates = {"LAMBX", "LAMBY"} - set(reader.fieldnames or [])
         if missing_coordinates:

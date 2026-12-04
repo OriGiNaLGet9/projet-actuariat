@@ -23,10 +23,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
             "Plot a raw weather variable from the most recent automatic FWI run, "
-            "or from an explicitly provided weather CSV."
+            "or from an explicitly provided QUOT SIM2 CSV."
         )
     )
-    parser.add_argument("--input", type=Path, help="Optional weather CSV or gzip archive")
+    parser.add_argument(
+        "--input", type=Path, help="Optional QUOT SIM2 CSV or gzip archive"
+    )
     parser.add_argument(
         "--fwi-results",
         type=Path,
@@ -34,19 +36,13 @@ def main() -> None:
     )
     parser.add_argument(
         "--field",
-        help="CSV column to plot, e.g. T or HU (prompted if omitted)",
+        help="QUOT SIM2 weather field to plot (prompted if omitted)",
     )
     parser.add_argument(
         "--mark-date",
         type=parse_plot_date,
         metavar="YYYY-MM-DD",
         help="Draw a red vertical line on this date",
-    )
-    parser.add_argument(
-        "--year",
-        type=int,
-        default=2000,
-        help="Year used only when the CSV has month/day instead of DATE (default: 2000)",
     )
     parser.add_argument("--lambx", type=float, help="Override the run's grid-cell LAMBX")
     parser.add_argument("--lamby", type=float, help="Override the run's grid-cell LAMBY")
@@ -82,7 +78,6 @@ def main() -> None:
         )
         if args.lambx is None and args.lamby is None:
             args.lambx, args.lamby = run_lambx, run_lamby
-        args.year = year
     input_path = args.input
     if input_path is None:
         parser.error("A weather input CSV is required")
@@ -96,9 +91,7 @@ def main() -> None:
             fields = available_fields(input_path)
         except (OSError, ValueError) as error:
             parser.error(str(error))
-        default_field = "T" if "T" in fields else (
-            "temperature_c" if "temperature_c" in fields else fields[0]
-        )
+        default_field = "T"
         print("Colonnes disponibles : " + ", ".join(fields))
         args.field = input(f"Colonne à tracer [{default_field}] : ").strip() or default_field
 
@@ -106,7 +99,6 @@ def main() -> None:
         dates, values = read_series(
             input_path,
             args.field,
-            args.year,
             args.lambx,
             args.lamby,
         )

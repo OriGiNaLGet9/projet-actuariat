@@ -11,7 +11,7 @@ Pour visualiser le parcours d'une exécution GPS de `fwi-run-sim`, consulte
 
 Le projet contient deux parcours d'analyse, indépendants l'un de l'autre :
 
-1. **Le parcours Python FWI** lit un CSV météo (ou une archive SIM QUOT
+1. **Le parcours Python FWI** lit un fichier météo QUOT SIM2 (CSV ou archive
    compressée), construit une observation par jour, calcule successivement
    les indices du système canadien FWI et écrit les résultats. Le parcours
    SIM peut télécharger et mettre en cache une archive annuelle, puis choisir
@@ -30,12 +30,11 @@ pas de FWI et n'est pas appelé par les commandes Python.
 Le parcours Python ne passe pas directement un fichier CSV aux équations
 FWI. Il sépare quatre responsabilités :
 
-1. **Acquérir** la source : l'utilisateur fournit un fichier à
+1. **Acquérir** la source : l'utilisateur fournit un fichier QUOT SIM2 à
    `fwi-calculate-csv`, ou `fwi-run-sim` trouve et télécharge une archive
    annuelle.
-2. **Parser** le format source : les lecteurs reconnaissent les colonnes,
-   les dates et les valeurs, puis convertissent les données vers une forme
-   interne cohérente.
+2. **Parser** le format QUOT SIM2 : le lecteur valide les colonnes, les dates
+   et les valeurs, puis convertit les données vers une forme interne cohérente.
 3. **Calculer** les indices à partir d'objets journaliers indépendants du
    format d'origine.
 4. **Restituer** les résultats dans un CSV ou un graphique.
@@ -44,24 +43,22 @@ Un **parser** est donc le composant qui lit une représentation externe (ici
 principalement CSV) et la transforme en données structurées que le programme
 peut utiliser. Le code s'appuie sur le parseur CSV de la bibliothèque standard
 Python (`csv.DictReader`) plutôt que de découper les lignes manuellement.
-`read_weather_csv` joue le rôle de répartiteur : il inspecte l'en-tête et
-choisit le traitement du format QUOT ou du format standard. Ces traitements
-convertissent ensuite les enregistrements en `WeatherDay`, le format commun
-attendu par le calculateur.
+`read_weather_csv` valide les colonnes QUOT SIM2 et convertit les
+enregistrements en `WeatherDay`, le format commun attendu par le calculateur.
 
 Cette séparation permet de garder les formules indépendantes des noms de
 colonnes d'un fournisseur : les transformations propres au QUOT (date,
 conversion du vent, sélection de maille ou moyenne spatiale) sont faites
-avant le calcul. Les parsers des tracés ont une autre responsabilité : ils
-lisent soit une variable de l'archive météo, soit un CSV de résultats afin de
-produire des séries datées à tracer.
+avant le calcul. Le lecteur du tracé météo extrait une variable de l'archive
+QUOT SIM2; le tracé d'indice lit un CSV de résultats afin de produire une
+série datée.
 
 Le mot *parser* est aussi utilisé pour `argparse`, mais dans un autre sens :
 `argparse` lit les options de commande (`--year`, `--latitude`, `--input`,
 etc.), pas le contenu des fichiers météo.
 
 ```text
-CSV météo / archive SIM
+Fichier météo QUOT SIM2
         │
         ├── parcours manuel : fwi-calculate-csv
         │
@@ -92,7 +89,7 @@ CSV QUOT ──→ R/climate_decomposition.R ──→ CSV, résumé texte et PN
 | `src/fwi/cli/summary.py` | Affiche le FWI maximal sur la dernière fenêtre de 7 jours ou sur celle précédant une date donnée. |
 | `src/fwi/cli/plot_weather.py`, `src/fwi/cli/plot_index.py` | Parseurs d'options et orchestration des deux commandes de tracé. |
 | `src/fwi/ingestion/` | Récupération et parsing des archives/données météo, ainsi que sélection de maille. |
-| `src/fwi/ingestion/weather_csv.py` | Ouverture des CSV/gzip, parsing des formats météo et écriture du CSV de résultats. |
+| `src/fwi/ingestion/weather_csv.py` | Ouverture et parsing des CSV QUOT SIM2 (simples ou gzip), puis écriture des résultats CSV. |
 | `src/fwi/ingestion/sim_archive.py` | Découverte, téléchargement, cache et validation des archives SIM. |
 | `src/fwi/ingestion/safran.py` | Projection GPS et recherche de la maille SAFRAN la plus proche. |
 | `src/fwi/models/weather_day.py`, `src/fwi/models/fwi_result.py` | Structures immuables des observations journalières et des résultats calculés. |
@@ -124,9 +121,8 @@ artefacts Python générés, pas des modules supplémentaires à maintenir.
 Les deux commandes de calcul ne récupèrent pas leurs données de la même
 façon :
 
-* **`fwi-calculate-csv`** ne télécharge rien. L'utilisateur fournit le chemin
-  vers un fichier local avec `--input`. Le lecteur ouvre ce fichier et
-  détermine son format à partir de l'en-tête.
+* **`fwi-calculate-csv`** ne télécharge rien. L'utilisateur fournit avec
+  `--input` le chemin vers un fichier local au format QUOT SIM2.
 * **`fwi-run-sim`** récupère d'abord les métadonnées du jeu de données sur
   data.gouv.fr. La réponse de cette API est du JSON : `json.load` la parse
   pour en extraire l'URL de l'archive correspondant à l'année choisie.
@@ -140,10 +136,8 @@ façon :
 Après acquisition, le parsing du QUOT passe par `open_weather_csv` puis par
 `csv.DictReader`. Le premier choisit le lecteur texte ou gzip selon le suffixe
 `.gz`; le second associe chaque valeur à son nom de colonne. Le séparateur
-(`;` ou `,`) est détecté depuis l'en-tête. `read_weather_csv` regarde les noms
-de colonnes et dirige les lignes vers le parseur QUOT ou vers celui du CSV
-standard. Les parsers valident et normalisent ces lignes; ils ne calculent pas
-les indices FWI.
+(`;` ou `,`) est détecté depuis l'en-tête. `read_weather_csv` valide les
+colonnes QUOT SIM2 et normalise les lignes; il ne calcule pas les indices FWI.
 
 Quand une position GPS est utilisée, `find_nearest_safran_cell` parse d'abord
 l'archive pour extraire les coordonnées de toutes les mailles disponibles et
@@ -167,19 +161,13 @@ tolérer un éventuel marqueur BOM au début du fichier. Le séparateur est choi
 en comparant le nombre de points-virgules et de virgules dans la première
 ligne.
 
-`read_weather_csv(path, lambx=None, lamby=None)` reconnaît deux familles de
-fichiers :
-
-* **CSV standard** : colonnes obligatoires `month`, `day`, `temperature_c`,
-  `relative_humidity`, `wind_kmh`, et colonne facultative `rain_mm`. Une pluie
-  absente ou vide devient 0. Les colonnes de coordonnées ne sont pas
-  nécessaires. Ce format ne prend pas en charge une sélection de maille.
-* **QUOT SIM2** : colonnes obligatoires `DATE`, `T`, `HU`, `FF`, `PRELIQ`.
-  `DATE` doit être au format `YYYYMMDD`; les valeurs représentent
-  respectivement date, température, humidité relative, vent et précipitations
-  liquides. `FF`, exprimé en m/s dans le fichier, est converti en km/h par
-  multiplication par 3,6. Les autres variables sont utilisées sans
-  conversion.
+`read_weather_csv(path, lambx=None, lamby=None)` accepte uniquement les
+fichiers QUOT SIM2, compressés ou non. Les colonnes obligatoires sont `DATE`,
+`T`, `HU`, `FF` et `PRELIQ`. `DATE` doit être au format `YYYYMMDD`; les
+valeurs représentent respectivement date, température, humidité relative,
+vent et précipitations liquides. `FF`, exprimé en m/s dans le fichier, est
+converti en km/h par multiplication par 3,6. Les autres variables sont
+utilisées sans conversion.
 
 Pour QUOT, les coordonnées `LAMBX` et `LAMBY` sont optionnelles si aucune
 maille n'est demandée. Dans ce cas, chaque variable météo est moyennée
@@ -196,11 +184,9 @@ silencieusement incomplète. Aucune ligne correspondante est aussi une erreur.
 Les colonnes météo retenues doivent chacune contenir une valeur pour chaque
 date.
 
-Dans les deux formats, les erreurs de conversion indiquent l'enregistrement
-concerné. Le calculateur vérifie aussi le mois (1–12), le jour (1–31),
-l'humidité relative (0–100 %) et l'absence de vent ou de pluie négatifs. Le
-jour est contrôlé comme un numéro de 1 à 31, sans validation calendaire
-complète dans le format standard.
+Les erreurs de conversion indiquent l'enregistrement concerné. Le calculateur
+vérifie aussi le mois (1–12), le jour (1–31), l'humidité relative (0–100 %) et
+l'absence de vent ou de pluie négatifs.
 
 ### 3.3 Objets échangés entre les étapes
 
@@ -211,7 +197,7 @@ complète dans le format standard.
 * `relative_humidity` : humidité relative en pourcentage;
 * `wind_kmh` : vent en km/h;
 * `rain_mm` : précipitations en mm, facultatif et égal à 0 par défaut;
-* `date` : date ISO `YYYY-MM-DD` si elle vient du QUOT, sinon `None`;
+* `date` : date ISO `YYYY-MM-DD` issue du QUOT;
 * `lambx`, `lamby` : coordonnées de la maille lorsqu'une maille QUOT a été
   sélectionnée, sinon `None`.
 
@@ -477,17 +463,15 @@ fenêtre, la commande signale une erreur.
 
 ## 6. Commande de calcul CSV manuel
 
-`main()` dans `src/fwi/cli/calculate_csv.py` expose `fwi-calculate-csv`. Elle requiert
-`--input`; `--output` est facultatif. On peut sélectionner exactement une
-maille QUOT via `--lambx` et `--lamby`, ou demander la sélection GPS via
+`main()` dans `src/fwi/cli/calculate_csv.py` expose `fwi-calculate-csv`. Elle
+requiert `--input` vers un fichier QUOT SIM2; `--output` est facultatif. On
+peut sélectionner exactement une maille QUOT via `--lambx` et `--lamby`, ou
+demander la sélection GPS via
 `--latitude` et `--longitude`. Les deux coordonnées de chaque paire doivent
 être présentes ensemble; GPS et grille ne peuvent pas être combinés.
 Cette commande accepte également `--date YYYY-MM-DD` avec la même définition
-de fenêtre que `fwi-run-sim`. Cette option exige que les résultats aient des
-dates; elle ne peut donc pas être utilisée avec un CSV standard sans dates.
-Sans `--date`, un CSV daté utilise la fenêtre de 7 jours se terminant à sa
-date la plus récente, tandis qu'un CSV non daté utilise ses 7 derniers
-enregistrements calculés.
+de fenêtre que `fwi-run-sim`. Les fichiers QUOT SIM2 étant datés, le FWI
+maximal est calculé sur les dates de la fenêtre.
 
 Sans sortie explicite, le fichier est créé sous `outputs/` avec un nom
 `fwi_results.csv`, `fwi_results_<lambx>_<lamby>.csv` ou
@@ -496,9 +480,10 @@ appelle `calculate_fwi_for_gps_station` et affiche la maille retenue et sa
 distance. Sinon, il appelle directement `calculate_from_csv`. Le dossier
 parent de sortie est créé avant l'écriture.
 
-Cette commande accepte un CSV standard ou un QUOT, et son `--input` n'est pas
-restreint à une archive SIM téléchargée par le projet. La sélection GPS
-nécessite les colonnes de grille QUOT et la dépendance `pyproj`.
+Le fichier fourni à `--input` doit respecter le schéma QUOT SIM2; il peut
+être un fichier local `.csv` ou `.csv.gz`, téléchargé par le projet ou non.
+La sélection GPS nécessite les colonnes de grille QUOT et la dépendance
+`pyproj`.
 
 ### Comment `main()` interprète la commande et choisit le traitement
 
@@ -510,7 +495,7 @@ les options invalides. Il ne lit pas le contenu du CSV météo.
 
 Les options ont les rôles suivants :
 
-* `--input` est un `Path` obligatoire vers le CSV ou le CSV gzip;
+* `--input` est un `Path` obligatoire vers un CSV QUOT SIM2, simple ou gzip;
 * `--output` est un `Path` facultatif; s'il est omis, `main()` choisit un nom
   selon le mode de sélection;
 * `--lambx` et `--lamby` sont des nombres représentant les coordonnées d'une
@@ -575,29 +560,27 @@ les deux cas, c'est le même corps de fonction qui est exécuté.
 
 ### 7.2 Tracé météo brut
 
-`read_series(path, field, year, lambx, lamby)` dans
-`src/fwi/plotting/weather.py` lit une
-colonne de l'archive météo, regroupe les valeurs par date et renvoie deux
-listes ordonnées : dates et moyennes. Quand les coordonnées sont fournies,
-seule la maille choisie est retenue. Sans filtre, les lignes de plusieurs
-mailles sont moyennées par date. Les dates peuvent venir d'une colonne `DATE`
-en format `YYYYMMDD` ou `YYYY-MM-DD`; à défaut, le code combine `month` et
-`day` avec l'année passée au paramètre. Les cellules vides sont ignorées et
-la colonne doit contenir des valeurs numériques.
+`read_series(path, field, lambx, lamby)` dans
+`src/fwi/plotting/weather.py` lit une colonne météo d'un fichier QUOT SIM2,
+regroupe les valeurs par date et renvoie deux listes ordonnées : dates et
+moyennes. Quand les coordonnées sont fournies, seule la maille choisie est
+retenue. Sans filtre, les lignes de plusieurs mailles sont moyennées par
+date. La date provient de la colonne `DATE` (format `YYYYMMDD` ou
+`YYYY-MM-DD`). Les cellules vides sont ignorées et la colonne doit contenir
+des valeurs numériques.
 
-`available_fields(path)` dans `src/fwi/plotting/weather.py` lit l'en-tête pour
-aider le mode interactif; elle
-retire `DATE`, `LAMBX` et `LAMBY` de la liste des colonnes à tracer.
+`available_fields(path)` dans `src/fwi/plotting/weather.py` lit l'en-tête
+QUOT SIM2 pour aider le mode interactif; elle propose les variables météo
+`T`, `HU`, `FF` et `PRELIQ`.
 
 `main()` dans `src/fwi/cli/plot_weather.py` expose `fwi-plot-weather` :
 
-* `--input` remplace l'archive déduite automatiquement;
+* `--input` remplace l'archive déduite automatiquement par un fichier QUOT
+  SIM2;
 * `--fwi-results` désigne le calcul automatique dont l'année et la maille
   servent de contexte;
 * `--field` est la colonne météo à afficher; sans cette option, une invite est
   affichée dans un terminal;
-* `--year` ne sert que si la source a `month`/`day` sans `DATE` (2000 par
-  défaut);
 * `--lambx` et `--lamby` peuvent remplacer la maille du résultat de référence;
 * `--mark-date` ajoute une date repère comprise dans la période;
 * `--output` choisit le PNG de destination.

@@ -92,35 +92,34 @@ fwi-plot-index
 ```
 
 Les graphiques sont enregistrés dans `outputs/`. `fwi-plot-weather` accepte
-`--field` et `--fwi-results`; `fwi-plot-index` accepte `--index`. Les deux
-acceptent `--input` pour remplacer la sélection automatique et `--output`
-pour choisir le chemin du PNG. L'option facultative `--mark-date YYYY-MM-DD`
-ajoute une ligne verticale rouge à une date comprise dans la période tracée :
+`--field` et `--fwi-results`; son `--input` doit être un fichier météo QUOT
+SIM2. `fwi-plot-index` accepte `--index` et un `--input` de résultats FWI.
+Les deux acceptent `--output` pour choisir le chemin du PNG. L'option
+facultative `--mark-date YYYY-MM-DD` ajoute une ligne verticale rouge à une
+date comprise dans la période tracée :
 
 ```bash
 fwi-plot-index --index fwi --mark-date 2025-08-15
 fwi-plot-weather --field T --mark-date 2025-08-15
 ```
 
-## Utiliser un autre CSV manuellement
+## Utiliser un fichier SIM QUOT existant
 
-Pour un CSV QUOT ou standard fourni séparément, utilise la commande avancée
-`fwi-calculate-csv` avec un chemin explicite :
+Pour calculer à partir d'un fichier QUOT SIM2 déjà disponible localement
+(CSV ou archive gzip), utilise `fwi-calculate-csv` :
 
 ```bash
 fwi-calculate-csv \
-  --input chemin/vers/mon_fichier.csv \
+  --input chemin/vers/QUOT_SIM2_2025.csv.gz \
   --output outputs/mon_calcul_fwi.csv
 ```
 
 Cette commande affiche également le FWI maximum des 7 derniers jours
-disponibles (ou des 7 derniers enregistrements calculés si le CSV ne contient
-pas de dates). L'option `--date YYYY-MM-DD` permet de demander le maximum des
-7 jours calendaires précédant une date de référence; cette option nécessite
-un CSV contenant des dates :
+disponibles. L'option `--date YYYY-MM-DD` permet de demander le maximum des
+7 jours calendaires précédant une date de référence :
 
 ```bash
-fwi-calculate-csv --input chemin/vers/mon_fichier_date.csv \
+fwi-calculate-csv --input chemin/vers/QUOT_SIM2_2025.csv.gz \
   --date 2025-08-16
 ```
 
