@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import math
 from datetime import datetime
 from pathlib import Path
 
@@ -51,16 +52,49 @@ def read_series(
     return list(dates), list(values)
 
 
+def value_percentile_for_date(
+    dates: list[datetime],
+    values: list[float],
+    target_date: datetime,
+) -> tuple[float, int]:
+    if len(dates) != len(values):
+        raise ValueError("The number of dates and values must match")
+    if not values:
+        raise ValueError("No values available to calculate a percentile")
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError("Cannot calculate a percentile from non-finite values")
+
+    matching_indices = [
+        index for index, date in enumerate(dates)
+        if date.date() == target_date.date()
+    ]
+    if not matching_indices:
+        raise ValueError(
+            f"No calculated value for {target_date:%Y-%m-%d}; "
+            "a percentile requires an observation for that date"
+        )
+    if len(matching_indices) > 1:
+        raise ValueError(
+            f"Multiple calculated values for {target_date:%Y-%m-%d}; "
+            "expected one daily value"
+        )
+
+    target_value = values[matching_indices[0]]
+    percentile = 100 * sum(value <= target_value for value in values) / len(values)
+    return target_value, math.floor(percentile + 0.5)
+
+
 def save_index_plot(
     dates: list[datetime],
     values: list[float],
     index: str,
     output: Path,
     marker_date: datetime | None = None,
+    marker_percentile: int | None = None,
 ) -> None:
     fig, ax = plt.subplots(figsize=(12, 5))
     ax.plot(dates, values, color="#1565c0", linewidth=1.5)
-    add_plot_date_marker(ax, marker_date)
+    add_plot_date_marker(ax, marker_date, marker_percentile)
     ax.set_title(f"Évolution de l’indice {index.upper()}")
     ax.set_xlabel("Date")
     ax.set_ylabel(index.upper())

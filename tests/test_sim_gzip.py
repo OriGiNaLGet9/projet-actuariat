@@ -25,9 +25,12 @@ from fwi.plotting.utils import (
     parse_plot_date,
     validate_plot_date,
 )
+from fwi.plotting.index import value_percentile_for_date
+from fwi.plotting.index import save_index_plot
 from fwi.plotting.weather import read_series as read_weather_plot_series
 from fwi.ingestion.safran import find_nearest_safran_cell
 from matplotlib.figure import Figure
+from fwi.cli.plot_index import main as plot_index_main
 
 
 SAMPLE_CSV = (
@@ -177,18 +180,94 @@ class CompressedSimTests(unittest.TestCase):
 
         figure = Figure()
         axis = figure.subplots()
-        add_plot_date_marker(axis, marker_date)
+        add_plot_date_marker(axis, marker_date, percentile=75)
 
         line = axis.lines[0]
         self.assertEqual(line.get_color(), "red")
         self.assertEqual(line.get_xdata()[0], marker_date)
         self.assertEqual(line.get_linestyle(), "--")
+        legend = axis.get_legend()
+        self.assertIsNotNone(legend)
+        self.assertEqual(
+            legend.get_texts()[0].get_text(),
+            "Date repère : 2025-01-02 — percentile : 75 %",
+        )
 
     def test_plot_date_marker_rejects_dates_outside_the_series(self) -> None:
         dates = [parse_plot_date("2025-01-01"), parse_plot_date("2025-01-02")]
 
         with self.assertRaisesRegex(ValueError, "outside the plotted date range"):
             validate_plot_date(dates, parse_plot_date("2025-01-03"))
+
+    def test_index_date_percentile_uses_empirical_cdf_with_ties(self) -> None:
+        dates = [
+            parse_plot_date("2025-01-01"),
+            parse_plot_date("2025-01-02"),
+            parse_plot_date("2025-01-03"),
+            parse_plot_date("2025-01-04"),
+        ]
+
+        value, percentile = value_percentile_for_date(
+            dates,
+            [10.0, 20.0, 20.0, 30.0],
+            dates[1],
+        )
+
+        self.assertEqual(value, 20.0)
+        self.assertEqual(percentile, 75)
+
+    def test_index_date_percentile_requires_an_observation_on_marker_date(self) -> None:
+        dates = [parse_plot_date("2025-01-01"), parse_plot_date("2025-01-03")]
+
+        with self.assertRaisesRegex(ValueError, "No calculated value"):
+            value_percentile_for_date(
+                dates,
+                [10.0, 30.0],
+                parse_plot_date("2025-01-02"),
+            )
+
+    def test_plot_index_prints_percentile_for_marked_date(self) -> None:
+        results_path = self.directory / "results.csv"
+        results_path.write_text(
+            "date,fwi\n"
+            "2025-01-01,10\n"
+            "2025-01-02,20\n"
+            "2025-01-03,30\n",
+            encoding="utf-8",
+        )
+        output_path = self.directory / "fwi.png"
+        stdout = StringIO()
+        with_plot = patch(
+            "fwi.cli.plot_index.save_index_plot",
+            wraps=save_index_plot,
+        )
+
+        with (
+            patch(
+                "sys.argv",
+                [
+                    "fwi-plot-index",
+                    "--input",
+                    str(results_path),
+                    "--index",
+                    "fwi",
+                    "--mark-date",
+                    "2025-01-02",
+                    "--output",
+                    str(output_path),
+                ],
+            ),
+            patch("sys.stdout", stdout),
+            with_plot as save_plot,
+        ):
+            plot_index_main()
+
+        self.assertTrue(output_path.exists())
+        self.assertEqual(save_plot.call_args.args[-1], 67)
+        self.assertIn(
+            "FWI du 2025-01-02 : 20, percentile empirique 67 %",
+            stdout.getvalue(),
+        )
 
     def test_plot_date_parser_requires_iso_format(self) -> None:
         with self.assertRaisesRegex(ArgumentTypeError, "expected YYYY-MM-DD"):

@@ -91,7 +91,12 @@ Les graphiques sont enregistrés dans `outputs/`. `fwi-plot-weather` accepte
 SIM2. `fwi-plot-index` accepte `--index` et un `--input` de résultats FWI.
 Les deux acceptent `--output` pour choisir le chemin du PNG. L'option
 facultative `--mark-date YYYY-MM-DD` ajoute une ligne verticale rouge à une
-date comprise dans la période tracée :
+date comprise dans la période tracée. Avec `fwi-plot-index`, elle affiche
+également le percentile empirique de la valeur à cette date dans la légende
+(`Date repère : 2025-08-05 — percentile : 99 %`, par exemple) et dans le
+terminal. Il est calculé sur les valeurs du CSV sélectionné et arrondi au
+pourcentage le plus proche. Ce rang est relatif à la série entière : il ne
+corrige pas la saisonnalité du FWI.
 
 ```bash
 fwi-plot-index --index fwi --mark-date 2025-08-15

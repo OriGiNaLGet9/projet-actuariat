@@ -6,7 +6,12 @@ import argparse
 from pathlib import Path
 import sys
 
-from ..plotting.index import FWI_INDICES, read_series, save_index_plot
+from ..plotting.index import (
+    FWI_INDICES,
+    read_series,
+    save_index_plot,
+    value_percentile_for_date,
+)
 from ..plotting.utils import (
     latest_fwi_results,
     parse_plot_date,
@@ -66,14 +71,33 @@ def main() -> None:
     try:
         dates, values = read_series(input_path, args.index, args.year)
         validate_plot_date(dates, args.mark_date)
+        date_value_percentile = (
+            value_percentile_for_date(dates, values, args.mark_date)
+            if args.mark_date is not None
+            else None
+        )
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
     output = args.output or project_root / "outputs" / (
         f"{input_path.stem}_{args.index}.png"
     )
-    save_index_plot(dates, values, args.index, output, args.mark_date)
+    save_index_plot(
+        dates,
+        values,
+        args.index,
+        output,
+        args.mark_date,
+        date_value_percentile[1] if date_value_percentile is not None else None,
+    )
     print(output)
+    if date_value_percentile is not None:
+        value, percentile = date_value_percentile
+        print(
+            f"{args.index.upper()} du {args.mark_date:%Y-%m-%d} : {value:g}, "
+            f"percentile empirique {percentile} % "
+            f"(sur {len(values)} jours calculés)"
+        )
 
 
 if __name__ == "__main__":

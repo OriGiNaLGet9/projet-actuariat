@@ -32,15 +32,22 @@ def validate_plot_date(dates: list[datetime], marker_date: datetime | None) -> N
         )
 
 
-def add_plot_date_marker(ax, marker_date: datetime | None) -> None:
+def add_plot_date_marker(
+    ax,
+    marker_date: datetime | None,
+    percentile: int | None = None,
+) -> None:
     if marker_date is None:
         return
+    label = f"Date repère : {marker_date:%Y-%m-%d}"
+    if percentile is not None:
+        label += f" — percentile : {percentile} %"
     ax.axvline(
         marker_date,
         color="red",
         linestyle="--",
         linewidth=1.5,
-        label=f"Date repère : {marker_date:%Y-%m-%d}",
+        label=label,
     )
     ax.legend()
 
