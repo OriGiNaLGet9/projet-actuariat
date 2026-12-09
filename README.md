@@ -26,7 +26,7 @@ Météo-France.
 Les archives téléchargées sont stockées dans `data/`, et les calculs et
 graphiques dans `outputs/`. Ces données locales sont ignorées par Git.
 
-Consulte [docs/structure.md](docs/structure.md) pour un repérage rapide dans
+Consultez [docs/structure.md](docs/structure.md) pour un repérage rapide dans
 les modules et [docs/fonctionnement_detaille.md](docs/fonctionnement_detaille.md)
 pour l'explication détaillée de l'arborescence, des fonctions et des flux de
 données. Un [schéma du parcours GPS de `fwi-run-sim`](docs/schema_fwi_run_sim_gps.md)
@@ -43,7 +43,7 @@ python -m pip install --upgrade pip
 python -m pip install -e .
 ```
 
-Tu peux aussi installer le projet avec `python -m pip install -r requirements.txt`.
+Vous pouvez aussi installer le projet avec `python -m pip install -r requirements.txt`.
 
 Les commandes `fwi-run-sim`, `fwi-plot-weather`, `fwi-plot-index` et
 `fwi-calculate-csv` sont alors disponibles dans l'environnement activé.
@@ -57,7 +57,7 @@ position, sélectionne la maille SAFRAN correspondante et calcule le FWI :
 fwi-run-sim
 ```
 
-Les données sont prises en charge automatiquement. Consulte
+Les données sont prises en charge automatiquement. Consultez
 `fwi-run-sim --help` pour lancer le parcours avec des arguments au lieu des
 questions interactives. Après chaque calcul, la commande affiche aussi le FWI
 maximum de la fenêtre des 7 derniers jours disponibles.
@@ -106,7 +106,7 @@ fwi-plot-weather --field T --mark-date 2025-08-15
 ## Utiliser un fichier SIM QUOT existant
 
 Pour calculer à partir d'un fichier QUOT SIM2 déjà disponible localement
-(CSV ou archive gzip), utilise `fwi-calculate-csv` :
+(CSV ou archive gzip), utilisez `fwi-calculate-csv` :
 
 ```bash
 fwi-calculate-csv \
@@ -137,7 +137,7 @@ Le parcours peut aussi être non interactif :
 fwi-run-sim --year 2025 --latitude 43.089 --longitude 2.70178
 ```
 
-Pour donner directement les coordonnées de la grille, utilise
+Pour donner directement les coordonnées de la grille, utilisez
 `--lambx` et `--lamby`. Les résultats FWI sont écrits dans `outputs/`.
 Le fichier téléchargé contient toutes les mailles; le calcul ne porte que sur
 la maille choisie.
@@ -145,5 +145,5 @@ la maille choisie.
 ## Développement
 
 Les données, résultats, environnements virtuels et caches sont exclus par
-`.gitignore`. Vérifie `git status` avant tout commit pour ne pas ajouter de
+`.gitignore`. Vérifiez `git status` avant tout commit pour ne pas ajouter de
 données locales ou personnelles.

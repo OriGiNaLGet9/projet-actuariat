@@ -4,7 +4,7 @@ Ce document décrit le code présent dans `src/fwi/` : le cheminement des
 données, le rôle et les paramètres des fonctions, ainsi que les fichiers
 produits. Il explique les traitements sans recopier leur implémentation ligne
 par ligne.
-Pour visualiser le parcours d'une exécution GPS de `fwi-run-sim`, consulte
+Pour visualiser le parcours d'une exécution GPS de `fwi-run-sim`, consultez
 [schema_fwi_run_sim_gps.md](schema_fwi_run_sim_gps.md).
 
 ## 1. Vue d'ensemble

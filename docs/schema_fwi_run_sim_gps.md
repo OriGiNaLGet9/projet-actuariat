@@ -37,8 +37,7 @@ flowchart TD
 
     archive --> workflow["src/fwi/calculations/workflow.py<br/>calculate_fwi_for_gps_station()"]
     workflow --> grid["src/fwi/ingestion/safran.py<br/>find_nearest_safran_cell()"]
-    grid --> project["Transforme GPS EPSG:4326<br/>vers Lambert II étendu EPSG:27572"]
-    project --> nearest["Parcourt les coordonnées LAMBX/LAMBY<br/>choisit la maille la plus proche<br/>limite par défaut : 8 km"]
+    grid --> nearest["Parcourt les coordonnées LAMBX/LAMBY<br/>choisit la maille la plus proche<br/>limite par défaut : 8 km"]
     nearest --> cell["SafranGridCell<br/>LAMBX, LAMBY, distance"]
 
     cell --> parse["src/fwi/ingestion/weather_csv.py<br/>calculate_from_csv() → read_weather_csv()"]
@@ -59,61 +58,6 @@ flowchart TD
     output --> done
 ```
 
-## Comment la conversion GPS → Lambert fonctionne
-
-Le code concerné est `find_nearest_safran_cell()` dans
-`src/fwi/ingestion/safran.py`. Il ne transforme pas directement une latitude et
-une longitude en identifiants `LAMBX` et `LAMBY`; il projette le point GPS dans
-un plan métrique, puis choisit parmi les mailles disponibles celle qui en est
-la plus proche.
-
-1. **Entrée GPS en degrés.** L'utilisateur fournit une latitude et une
-   longitude en degrés décimaux, dans le système géographique WGS84
-   (`EPSG:4326`). Le code vérifie que latitude est entre -90 et 90, longitude
-   entre -180 et 180, et que les deux nombres sont finis.
-2. **Projection vers Lambert II étendu.** `pyproj.Transformer` est configuré
-   de `EPSG:4326` vers `EPSG:27572`. Ce dernier est un système projeté utilisé
-   ici pour la grille SAFRAN, avec des coordonnées métriques x/y. La conversion
-   n'est pas une multiplication simple : c'est une transformation
-   cartographique qui tient compte de la projection et de son origine.
-3. **Ordre des coordonnées.** Le transformateur est créé avec
-   `always_xy=True`, ce qui impose de lui donner x puis y. Pour un point GPS,
-   cela signifie **longitude puis latitude**, même si l'interface et la
-   fonction présentent les paramètres dans l'ordre latitude, longitude. Le
-   code appelle donc `transform(longitude, latitude)`. `errcheck=True` demande
-   à `pyproj` de signaler une transformation invalide au lieu de renvoyer une
-   valeur d'échec silencieuse.
-4. **Résultat projeté.** La transformation renvoie `(target_x, target_y)` en
-   mètres dans EPSG:27572. Par exemple, pour latitude `44.874071` et longitude
-   `-1.087376`, le résultat est approximativement `x = 329 409 m`,
-   `y = 1 991 824 m`. Ce sont les coordonnées projetées du point, pas encore
-   les coordonnées d'une maille SAFRAN.
-5. **Comparaison avec les mailles QUOT.** Le fichier contient les colonnes
-   `LAMBX` et `LAMBY` en hectomètres (une unité vaut 100 m). Le code récupère
-   les couples distincts présents dans le fichier, les convertit en mètres
-   (`x_cell = LAMBX × 100`, `y_cell = LAMBY × 100`) et compare chacun au point
-   projeté avec une distance euclidienne dans le plan.
-6. **Choix et contrôle de distance.** Le couple dont la distance est la plus
-   petite devient la `SafranGridCell`. Cette distance est convertie en
-   kilomètres et comparée à `max_distance_km` (8 km par défaut). Si la maille
-   la plus proche dépasse la limite, le calcul est interrompu avec une erreur;
-   le programme n'associe pas silencieusement le point à une maille éloignée.
-
-On peut résumer l'opération ainsi :
-
-```text
-(longitude, latitude) en degrés
-       │ pyproj : EPSG:4326 → EPSG:27572
-       ▼
-(target_x, target_y) en mètres
-       │ comparaison avec (100 × LAMBX, 100 × LAMBY)
-       ▼
-maille SAFRAN la plus proche + distance en kilomètres
-```
-
-Le seuil de 8 km contrôle l'association GPS → grille; il ne modifie ni les
-coordonnées de la maille ni les observations météo qui seront ensuite lues.
-
 ## À retenir
 
 1. **La commande et le calcul sont séparés.** `pyproject.toml` relie le nom
@@ -123,9 +67,9 @@ coordonnées de la maille ni les observations météo qui seront ensuite lues.
    pour connaître les années et leurs URL. Si l'archive choisie existe déjà,
    elle est réutilisée et revalidée; `--refresh` force son téléchargement.
 3. **La sélection GPS parcourt l'archive pour trouver les mailles.** Le point
-   GPS est projeté dans le même système de coordonnées que la grille SAFRAN.
-   Une fois la meilleure maille retenue, l'archive est lue à nouveau pour
-   extraire les observations météo de cette seule maille.
+   GPS est associé à la maille SAFRAN la plus proche. Une fois la meilleure
+   maille retenue, l'archive est lue à nouveau pour extraire les observations
+   météo de cette seule maille.
 4. **Le parser ne calcule pas le FWI.** `csv.DictReader` et
    `_read_quot_weather()` transforment les colonnes QUOT en objets
    `WeatherDay`; `FWICalculator` effectue ensuite les calculs jour après jour.

@@ -1,8 +1,8 @@
 # Se repérer dans le code
 
 Pour l'explication complète des fonctions, de leurs paramètres et des flux de
-données, consulte [fonctionnement_detaille.md](fonctionnement_detaille.md).
-Pour le chemin d'exécution détaillé de `fwi-run-sim` avec GPS, consulte
+données, consultez [fonctionnement_detaille.md](fonctionnement_detaille.md).
+Pour le chemin d'exécution détaillé de `fwi-run-sim` avec GPS, consultez
 [schema_fwi_run_sim_gps.md](schema_fwi_run_sim_gps.md).
 
 ## Organisation de `src/fwi/`
